@@ -546,6 +546,27 @@ test('task new 自动编号的第二轮边界：默认起点、大表、大小�
   assert.equal(g(['rev-parse', 'task/T006']).stdout.trim(), initSha, '明确写标签引用时就用标签');
   for (const id of ['T003', 'T004', 'T005', 'T006']) kit(['task', 'remove', id], d);
 
+  // 7. 明确写的完整引用 / 完整提交号，不能被碰巧同名的本地分支覆盖
+  ({ d, g, branch } = mk('r2h'));
+  const oldSha = g(['rev-parse', 'HEAD']).stdout.trim();
+  g(['tag', 'main']); // 标签 main → 旧提交
+  fs.writeFileSync(path.join(d, 'n.txt'), 'x');
+  g(['add', '-A']); g(['commit', '-qm', 'second']);
+  const newSha = g(['rev-parse', 'HEAD']).stdout.trim();
+  g(['branch', 'refs/tags/main', newSha]); // 本地分支名恰好等于完整标签引用，指向新提交
+  g(['branch', oldSha, newSha]); // 本地分支名恰好等于旧提交的完整提交号，指向新提交
+  r = kit(['task', 'new', '--no-worktree', '--base', 'refs/tags/main'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(g(['rev-parse', 'refs/heads/task/T001']).stdout.trim(), oldSha, '完整标签引用要指向标签（旧提交），不能被同名分支覆盖');
+  g(['switch', '-q', 'main']);
+  r = kit(['task', 'new', '--base', 'refs/tags/main'], d); // worktree 模式
+  assert.equal(g(['rev-parse', 'refs/heads/task/T002']).stdout.trim(), oldSha, 'worktree 模式同样');
+  r = kit(['task', 'new', '--base', oldSha], d);
+  assert.equal(g(['rev-parse', 'refs/heads/task/T003']).stdout.trim(), oldSha, '完整提交号要当对象 ID，不能被同名分支覆盖');
+  r = kit(['task', 'new', '--no-worktree', '--base', oldSha], d);
+  assert.equal(g(['rev-parse', 'refs/heads/task/T004']).stdout.trim(), oldSha);
+  for (const id of ['T002', 'T003']) kit(['task', 'remove', id], d);
+
   // 5. 扫描目标是普通文件而不是目录：不能抛 ENOTDIR 栈，照常编号
   ({ d, g, branch } = mk('r2f'));
   fs.mkdirSync(path.join(d, 'backlog'));

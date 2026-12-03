@@ -346,10 +346,12 @@ function cmdTask(pos, opt) {
   // 新分支的实际起点：--base，否则是当前所在分支（游离 HEAD 时是 HEAD）。已有分支的起点未知。
   // 基准固定成提交号：HEAD、HEAD~1 这类相对引用在任务 worktree 里会重新解析，审核范围就错了。
   // 短名同时是本地分支和标签时（如标签 main + 分支 main），git 默认解析成标签，会从错误的提交切出，
-  // 还会漏掉分支上已登记的编号。所以存在同名本地分支就用完整引用 refs/heads/<名字>；
-  // 完整引用、提交号、HEAD~1 这类表达式照旧原样解析。
+  // 还会漏掉分支上已登记的编号。所以只对“分支短名”套用分支优先：存在同名本地分支就用 refs/heads/<名字>。
+  // 用户明确写的完整引用（refs/…、heads/…、tags/…）、完整提交号（40/64 位十六进制，git 自己也是对象 ID 优先）、
+  // HEAD、HEAD~1 这类表达式都原样解析，不能被一个碰巧同名的本地分支覆盖。
   const resolveRef = (ref) => {
-    const isBranch = ref !== 'HEAD' && git(['show-ref', '--verify', '--quiet', `refs/heads/${ref}`], root).code === 0;
+    const explicit = ref === 'HEAD' || /^(refs|heads|tags|remotes)\//.test(ref) || /^([0-9a-f]{40}|[0-9a-f]{64})$/i.test(ref);
+    const isBranch = !explicit && git(['show-ref', '--verify', '--quiet', `refs/heads/${ref}`], root).code === 0;
     return git(['rev-parse', '--verify', `${isBranch ? `refs/heads/${ref}` : ref}^{commit}`], root);
   };
   const startRef = opt.base || git(['branch', '--show-current'], root).out || 'HEAD'; // 只用于显示
@@ -380,18 +382,26 @@ function cmdTask(pos, opt) {
     const dirty = noWorktree ? git(['status', '--porcelain', '--untracked-files=no'], root).out : '';
     if (dirty) die('工作区有未提交的修改，切换分支会把它们带进任务分支。请先提交或暂存，再重试。');
     const here = noWorktree ? git(['branch', '--show-current'], root).out : '';
+    // 新分支先用 git update-ref 按提交号建好，再检出：git switch -c / worktree add -b / branch 的起点会先按引用名解析，
+    // 碰巧有本地分支叫这个提交号时会被它覆盖；update-ref 的新值只按对象 ID 解析。
+    if (!exists) {
+      const mk = git(['update-ref', '-m', 'ai-kit task new', `refs/heads/${branch}`, startSha.out, ''], root); // 末尾的空串表示该分支此前必须不存在
+      if (mk.code !== 0) die(mk.err);
+    }
     const args = noWorktree
-      ? (exists ? ['switch', '--no-overwrite-ignore', branch] : ['switch', '--no-overwrite-ignore', '-c', branch, startSha.out])
-      : (exists ? ['worktree', 'add', wt, branch] : ['worktree', 'add', '-b', branch, wt, startSha.out]);
+      ? ['switch', '--no-overwrite-ignore', branch]
+      : ['worktree', 'add', wt, branch];
     const r = here === branch ? { code: 0 } : git(args, root);
     if (r.code !== 0) {
-      if (!noWorktree) die(r.err);
+      if (!noWorktree) {
+        if (!exists) git(['update-ref', '-d', `refs/heads/${branch}`], root); // 刚建的分支，worktree 没建成就撤掉，免得留下半成品
+        die(r.err);
+      }
       // git 返回非零不等于没动：post-checkout 钩子失败时分支已切过去；更新 HEAD 失败时分支没变，但文件和暂存区可能已经改了。
       // 所以只报告能核实的分支状态和 git 的原始错误，不对工作区做任何“没改动”的保证，让用户自己看 git status。
       const now = git(['branch', '--show-current'], root).out;
-      const branchExists = git(['rev-parse', '--verify', branch], root).code === 0;
       if (now === branch) die(`git 返回了错误，但已经切换到 ${branch}（文件也已更新）。常见原因是 post-checkout 钩子失败。请运行 git status 检查当前状态：\n${r.err}`);
-      if (!exists && branchExists) die(`git 返回了错误，分支 ${branch} 已创建但没有切换过去，当前在 ${now || '游离 HEAD'}。请运行 git status 检查工作区和暂存区：\n${r.err}`);
+      if (!exists) git(['update-ref', '-d', `refs/heads/${branch}`], root); // 没切过去，就撤掉刚建的分支，保持和 git switch -c 一样不留半成品
       die(`切换到 ${branch} 失败，当前分支仍是 ${now || '游离 HEAD'}。工作区和暂存区是否已被部分改动无法确认（被 git 忽略的本地文件与目标分支冲突时 git 会拒绝覆盖；更新 HEAD 失败时文件可能已经变了），请先运行 git status 检查：\n${r.err}`);
     }
     if (noWorktree) {
