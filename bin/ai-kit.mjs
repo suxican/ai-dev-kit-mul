@@ -198,11 +198,45 @@ function repoRoot(dir) {
   return path.resolve(r.out);
 }
 
+// ---------- 任务编号 ----------
+// 从任务总表、任务详情文件名、task/* 分支（含已合并未删的）、Backlog.md 任务文件里收集已用的 ID，
+// 取出现最多的前缀（并列时 T 优先），在该前缀里最大的数字 +1，位数与已有的一致（T001 → T002，task-9 → task-10）。
+// 已删除且没有任何记录的编号无从得知，所以任务记录不要删，状态用 DONE/BLOCKED 表示。
+function nextTaskId(root) {
+  const backlog = loadConfig(root)?.tasks === 'backlog';
+  const used = new Set();
+  const list = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
+  const table = path.join(root, 'docs/ai/TASKS.md');
+  if (fs.existsSync(table)) {
+    for (const l of read(table).split('\n')) {
+      const m = l.match(/^\|\s*([\w.-]+)\s*\|/);
+      if (m) used.add(m[1]);
+    }
+  }
+  for (const f of list(path.join(root, 'docs/ai/tasks'))) used.add(f.replace(/\.md$/, ''));
+  for (const d of ['backlog/tasks', 'backlog/completed', 'backlog/archive/tasks']) for (const f of list(path.join(root, d))) used.add(f);
+  for (const b of git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/task'], root).out.split('\n')) {
+    if (b.startsWith('task/')) used.add(b.slice(5));
+  }
+  const byPrefix = new Map(); // 前缀 → { n: 个数, max: 最大数字, width: 最大位数 }
+  for (const s of used) {
+    const m = s.match(/^([A-Za-z_.-]*?)(\d+)(?=$|[\s-])/);
+    if (!m) continue;
+    const e = byPrefix.get(m[1]) || { n: 0, max: 0, width: 0 };
+    e.n++; e.max = Math.max(e.max, Number(m[2])); e.width = Math.max(e.width, m[2].length);
+    byPrefix.set(m[1], e);
+  }
+  if (!byPrefix.size) return backlog ? 'task-1' : 'T001';
+  const [prefix, e] = [...byPrefix].sort((a, b) => b[1].n - a[1].n || (a[0] === 'T' ? -1 : b[0] === 'T' ? 1 : a[0].localeCompare(b[0])))[0];
+  return prefix + String(e.max + 1).padStart(e.width, '0');
+}
+
 function cmdTask(pos, opt) {
   const noWorktree = opt['no-worktree'] !== undefined;
   // `task new --no-worktree T004` 时，parseArgs 会把 T004 当成选项的值，这里还原
   if (typeof opt['no-worktree'] === 'string' && pos.length < 2) pos.push(opt['no-worktree']);
-  const [sub, id] = pos;
+  const [sub] = pos;
+  let id = pos[1];
   for (const k of ['dir', 'base']) {
     if (opt[k] !== undefined && (typeof opt[k] !== 'string' || !opt[k])) die(`--${k} 需要一个值，例如 --${k}=<值>`);
   }
@@ -215,6 +249,9 @@ function cmdTask(pos, opt) {
     log(git(['worktree', 'list'], root).out);
     return;
   }
+  // task new 不写 ID 时自动编号：同一前缀里已用的最大数字 +1
+  const auto = !id && sub === 'new';
+  if (auto) id = nextTaskId(root);
   if (!id) die(`用法：ai-kit task ${sub} <任务ID>`);
   if (!/^[\w.-]+$/.test(id)) die('任务 ID 只能包含字母、数字、. _ -');
   const wt = path.resolve(opt.dir || path.join(root, '..', `${name}-${id}`));
@@ -253,6 +290,7 @@ function cmdTask(pos, opt) {
       log(c.ok(`✔ 任务 ${id} 的工作区已就绪`));
       log(`  目录：${wt}`);
     }
+    log(c.ok(`  任务 ID：${id}`) + c.dim(auto ? '（自动分配）' : ''));
     log(`  分支：${branch}${exists ? '（已存在，直接检出）' : ''}`);
     const where = noWorktree ? root : wt;
     log('\n用要分配的 AI 工具打开这个目录，然后说：');
@@ -261,6 +299,8 @@ function cmdTask(pos, opt) {
       ? `  审核：「读 AGENTS.md，按审核剧本审核任务 ${id}（目录 ${where}，分支 ${branch}，基准以任务记录为准）」`
       : `  审核：「读 AGENTS.md，按审核剧本审核任务 ${id}（目录 ${where}，分支 ${branch}，基准 ${startSha.out.slice(0, 12)}，即创建时的 ${startRef}）」`);
     if (exists) log(c.dim('  该分支已存在，创建它时的起点无法确定：请在任务记录里写明基准，或让审核者向你确认。'));
+    if (auto && loadConfig(root)?.tasks === 'markdown')
+      log(c.dim(`提示：${id} 是新编号，还没有任务记录。请在 docs/ai/TASKS.md 登记，并新建 docs/ai/tasks/${id}.md（模板 T000-template.md）。`));
     if (noWorktree) log(c.dim(`提示：这个目录现在停在 ${branch}，同一时间只能做这一个任务；做完提交后用 git switch 切回主分支。`));
     else log(c.dim('提示：worktree 之间不会同步未提交的文件，任务记录和 HANDOFF 也要提交后才能被其他工作区看到。'));
   } else if (sub === 'remove') {
@@ -389,8 +429,8 @@ function help() {
         把协作协议装进项目（默认当前目录；目录不存在会新建并 git init）
   ai-kit update [目录] [--tasks markdown|backlog] [--gemini]
         升级到当前 kit 版本：只替换 kit 管理的区块和剧本，不动项目自己的内容
-  ai-kit task new <ID> [--base 分支] [--dir 路径] [--no-worktree]
-        为任务创建独立 worktree（默认 ../<项目名>-<ID>，分支 task/<ID>）
+  ai-kit task new [ID] [--base 分支] [--dir 路径] [--no-worktree]
+        为任务创建独立 worktree（默认 ../<项目名>-<ID>，分支 task/<ID>）。不写 ID 则自动编号（同一前缀最大数字 +1，创建成功后告诉你分配的 ID）
         --no-worktree：不建目录，只建分支并在当前目录切过去（任务串行、项目文件很大时用；工作区要干净）
   ai-kit task list | ai-kit task remove <ID>
   ai-kit doctor [目录]

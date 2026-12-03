@@ -319,5 +319,69 @@ test('--no-worktree 回归：不覆盖被忽略的本地文件、选项校验', 
   g(['reset', '-q', '--hard', 'main']);
 });
 
+test('task new 不写 ID：自动编号并告诉用户', () => {
+  const d = path.join(tmp, 'auto');
+  assert.equal(kit(['init', 'auto']).status, 0);
+  const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
+  g(['add', '-A']); g(['commit', '-qm', 'init']); g(['branch', '-M', 'main']);
+  const branch = () => g(['branch', '--show-current']).stdout.trim();
+
+  // 没有任何任务时从 T001 开始；只有模板 T000 不算已用
+  let r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branch(), 'task/T001');
+  assert.ok(r.stdout.includes('任务 ID：T001') && r.stdout.includes('自动分配'), r.stdout);
+  assert.ok(r.stdout.includes('还没有任务记录') && r.stdout.includes('docs/ai/TASKS.md'), r.stdout);
+
+  // 再来一个：已有 task/T001 分支（还没登记到总表）也要避开
+  g(['switch', '-q', 'main']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：T002'), r.stdout);
+  assert.equal(branch(), 'task/T002');
+
+  // 手动指定的大编号之后继续递增；总表和详情文件里登记的也算
+  g(['switch', '-q', 'main']);
+  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| T009 | x | DONE | 无 | x | | |' + String.fromCharCode(10));
+  g(['commit', '-qam', 'docs(T009): row']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：T010'), '位数与已有一致，T009 之后是 T010：' + r.stdout);
+  g(['switch', '-q', 'main']);
+
+  // 显式指定 ID 不受影响，也不标“自动分配”
+  r = kit(['task', 'new', 'T050', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：T050') && !r.stdout.includes('自动分配'), r.stdout);
+  g(['switch', '-q', 'main']);
+
+  // worktree 模式同样支持自动编号（T050 是 branch，已用）
+  r = kit(['task', 'new'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T051') && r.stdout.includes('自动分配'), r.stdout);
+  assert.ok(exists(tmp, 'auto-T051'), '应创建对应的 worktree');
+  assert.notEqual(kit(['task', 'remove'], d).status, 0, 'remove 仍然必须写 ID');
+
+  // 其他前缀：项目自己用 OPS- 编号时沿用
+  const e = path.join(tmp, 'auto2');
+  assert.equal(kit(['init', 'auto2']).status, 0);
+  const g2 = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], e);
+  g2(['add', '-A']); g2(['commit', '-qm', 'init']);
+  fs.appendFileSync(path.join(e, 'docs/ai/TASKS.md'), ['| OPS-7 | x | DONE | 无 | x | | |', '| OPS-12 | x | TODO | 无 | x | | |', ''].join(String.fromCharCode(10)));
+  g2(['commit', '-qam', 'docs: rows']);
+  r = kit(['task', 'new', '--no-worktree'], e);
+  assert.ok(r.stdout.includes('任务 ID：OPS-13'), r.stdout);
+});
+
+test('task new 不写 ID：Backlog.md 模式用 task-N', () => {
+  const d = path.join(tmp, 'auto3');
+  fs.mkdirSync(path.join(d, 'backlog', 'tasks'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'backlog', 'tasks', 'task-7 - Foo.md'), 'x');
+  assert.equal(kit(['init', 'auto3']).status, 0);
+  const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
+  g(['add', '-A']); g(['commit', '-qm', 'init']);
+  const r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：task-8'), r.stdout);
+  assert.ok(!r.stdout.includes('还没有任务记录'), 'Backlog 模式的任务记录由 backlog 管，不提示登记总表');
+});
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n全部 ${passed} 项通过`);
