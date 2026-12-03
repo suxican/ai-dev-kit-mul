@@ -14,7 +14,7 @@
 
 ## 下一步
 
-1. 让 Codex 复审 T005（目录 D:codespaceai-dev-kit-mul，分支 task/T005，基准 40b18b10d24f）。第六轮只修了第五轮复审的错误提示 P1，见 `docs/ai/tasks/T005.md` 的「第六轮返修记录」。若再有问题，建议把它记为已知限制并交用户决定是否合并，不再继续加固。
+1. 让 Codex 复审 T005（目录 D:\codespace\ai-dev-kit-mul，分支 task/T005，基准 40b18b10d24f）。第六轮只修了第五轮复审的错误提示 P1，见 `docs/ai/tasks/T005.md` 的「第六轮返修记录」。若再有问题，建议把它记为已知限制并交用户决定是否合并，不再继续加固。
 2. shoot_analysis_can 的 T003 正由 Codex 在 worktree 里执行；之后用 Claude Code 审核。
 3. v0.2 剩余：T001 Windows 实测、T002 Backlog.md 联调；规划者确认 T003 对 T001 的依赖记录。
 
