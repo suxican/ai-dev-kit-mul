@@ -8,4 +8,4 @@
 | T001 | Windows 实测 ai-kit 全部命令 | TODO | — | 任意（在 Windows 上） | | |
 | T002 | Backlog.md 模式与 `backlog init` 联调 | TODO | — | Claude Code / Codex | | |
 | T003 | 在真实项目试用并修订剧本 | DONE | T001 | 多个工具轮流 | Claude Code | Codex |
-| T004 | `ai-kit task new --no-worktree` | BLOCKED | — | Claude Code | Claude Code | Codex |
+| T004 | `ai-kit task new --no-worktree` | REVIEW | — | Claude Code | Claude Code | Codex |

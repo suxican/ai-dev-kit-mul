@@ -297,6 +297,26 @@ test('--no-worktree 回归：不覆盖被忽略的本地文件、选项校验', 
     g(['branch', '-D', 'hook-probe']);
   }
   fs.rmSync(hook);
+
+  // 更新 HEAD 失败（另一个 git 进程持有 HEAD.lock）：分支没变，但文件和暂存区可能已被改成目标分支的内容。
+  // 提示不能保证“没改动”，要让用户去看 git status。
+  g(['reset', '-q', '--hard', 'main']);
+  g(['switch', '-qc', 'task/T307']);
+  fs.writeFileSync(path.join(d, 'tracked307.txt'), 'on-task-branch');
+  g(['add', 'tracked307.txt']); g(['commit', '-qm', 'task branch version']);
+  g(['switch', '-q', 'main']);
+  fs.writeFileSync(path.join(d, 'tracked307.txt'), 'on-main');
+  g(['add', 'tracked307.txt']); g(['commit', '-qm', 'main version']);
+  const lock = path.join(d, '.git', 'HEAD.lock');
+  fs.writeFileSync(lock, '');
+  r = kit(['task', 'new', 'T307', '--no-worktree'], d);
+  fs.rmSync(lock, { force: true });
+  assert.notEqual(r.status, 0, '更新 HEAD 失败应返回非零');
+  assert.equal(branch(), 'main', '分支应保持不变');
+  const out = r.stderr + r.stdout;
+  assert.ok(out.includes('git status'), '应提示检查 git status：' + out);
+  assert.ok(!out.includes('未做任何改动'), '不能保证没有改动：' + out);
+  g(['reset', '-q', '--hard', 'main']);
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });

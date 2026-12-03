@@ -238,12 +238,13 @@ function cmdTask(pos, opt) {
     const r = here === branch ? { code: 0 } : git(args, root);
     if (r.code !== 0) {
       if (!noWorktree) die(r.err);
-      // git 返回非零不等于没动：post-checkout 钩子失败时，分支和文件其实已经切过去了。按实际状态如实报告。
+      // git 返回非零不等于没动：post-checkout 钩子失败时分支已切过去；更新 HEAD 失败时分支没变，但文件和暂存区可能已经改了。
+      // 所以只报告能核实的分支状态和 git 的原始错误，不对工作区做任何“没改动”的保证，让用户自己看 git status。
       const now = git(['branch', '--show-current'], root).out;
       const branchExists = git(['rev-parse', '--verify', branch], root).code === 0;
-      if (now === branch) die(`git 返回了错误，但已经切换到 ${branch}（文件也已更新）。常见原因是 post-checkout 钩子失败，请检查当前状态：\n${r.err}`);
-      if (!exists && branchExists) die(`git 返回了错误，分支 ${branch} 已创建但没有切换过去，当前在 ${now || '游离 HEAD'}：\n${r.err}`);
-      die(`切换到 ${branch} 失败，未做任何改动（被 git 忽略的本地文件与目标分支冲突时会拒绝覆盖）：\n${r.err}`);
+      if (now === branch) die(`git 返回了错误，但已经切换到 ${branch}（文件也已更新）。常见原因是 post-checkout 钩子失败。请运行 git status 检查当前状态：\n${r.err}`);
+      if (!exists && branchExists) die(`git 返回了错误，分支 ${branch} 已创建但没有切换过去，当前在 ${now || '游离 HEAD'}。请运行 git status 检查工作区和暂存区：\n${r.err}`);
+      die(`切换到 ${branch} 失败，当前分支仍是 ${now || '游离 HEAD'}。工作区和暂存区是否已被部分改动无法确认（被 git 忽略的本地文件与目标分支冲突时 git 会拒绝覆盖；更新 HEAD 失败时文件可能已经变了），请先运行 git status 检查：\n${r.err}`);
     }
     if (noWorktree) {
       log(c.ok(`✔ 任务 ${id} 已切换到分支 ${branch}`) + c.dim(here === branch ? '（本来就在这个分支）' : ''));
