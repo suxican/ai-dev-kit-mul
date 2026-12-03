@@ -98,5 +98,26 @@ test('doctor：完整项目通过，空目录报错', () => {
   assert.notEqual(kit(['doctor', 'empty']).status, 0);
 });
 
+test('doctor 任务流程：直接做在主分支、混合提交、未合并的任务分支都会警告', () => {
+  const d = path.join(tmp, 'flow');
+  assert.equal(kit(['init', 'flow']).status, 0);
+  const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
+  g(['add', '-A']); g(['commit', '-qm', 'init']);
+  g(['branch', '-M', 'main']);
+  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| T001 | 示例 | REVIEW | 无 | x | x | |' + String.fromCharCode(10));
+  g(['commit', '-qam', 'feat(T001): a; docs(T002): b']);
+  let out = kit(['doctor', 'flow']).stdout;
+  assert.ok(out.includes('没有 task/T001 分支'), out);
+  assert.ok(out.includes('同时涉及 T001、T002'), out);
+  g(['switch', '-qc', 'task/T001']);
+  fs.writeFileSync(path.join(d, 'x.txt'), 'x');
+  g(['add', '-A']); g(['commit', '-qm', 'docs(T001): review']);
+  g(['switch', '-q', 'main']);
+  out = kit(['doctor', 'flow']).stdout;
+  assert.ok(out.includes('task/T001 比 main 多 1 个提交'), out);
+  assert.ok(!out.includes('没有 task/T001 分支'), out);
+  assert.equal(kit(['doctor', 'flow']).status, 0, '流程警告不应让 doctor 失败');
+});
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n全部 ${passed} 项通过`);

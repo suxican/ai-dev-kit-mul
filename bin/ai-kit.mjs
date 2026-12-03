@@ -231,6 +231,39 @@ function cmdTask(pos, opt) {
   } else die(`未知子命令：task ${sub}`);
 }
 
+// ---------- 任务流程检查（只警告，不算错误） ----------
+// 来自真实试用：任务直接做在主分支、一个提交混了多个任务、DONE 的分支没合并，都会让审核和回滚变难。
+function checkTaskFlow(dir, cfg, warn) {
+  const branches = git(['for-each-ref', '--format=%(refname:short)', 'refs/heads'], dir).out.split('\n').filter(Boolean);
+  const base = ['main', 'master'].find((b) => branches.includes(b));
+  const current = git(['branch', '--show-current'], dir).out;
+
+  // 1. 任务分支领先主分支、尚未合并
+  if (base) {
+    for (const b of branches.filter((x) => x.startsWith('task/'))) {
+      const n = Number(git(['rev-list', '--count', `${base}..${b}`], dir).out);
+      if (n > 0) warn(`${b} 比 ${base} 多 ${n} 个提交，尚未合并（合并需用户确认；合并前其他分支看不到它的任务状态和 HANDOFF）`);
+    }
+  }
+
+  // 2. 单个提交混了多个任务 ID
+  const subjects = git(['log', '-20', '--format=%h %s'], dir).out.split('\n').filter(Boolean);
+  for (const line of subjects) {
+    const ids = new Set([...line.matchAll(/\w+\(([A-Za-z]+-?\d+)\):/g)].map((m) => m[1]));
+    if (ids.size > 1) warn(`提交 ${line.slice(0, 7)} 同时涉及 ${[...ids].join('、')}，一个提交只应对应一个任务`);
+  }
+
+  // 3. 任务在做或待审，但没有 task/<ID> 分支，且当前就在主分支
+  const tasksFile = path.join(dir, 'docs/ai/TASKS.md');
+  if (cfg?.tasks === 'markdown' && fs.existsSync(tasksFile) && base && current === base) {
+    for (const line of read(tasksFile).split('\n')) {
+      const m = line.match(/^\|\s*([A-Za-z]+-?\d+)\s*\|[^|]*\|\s*(IN_PROGRESS|REVIEW)\s*\|/);
+      if (m && !branches.includes(`task/${m[1]}`))
+        warn(`任务 ${m[1]} 为 ${m[2]}，但没有 task/${m[1]} 分支：改动可能直接做在 ${base} 上，请在任务记录写明提交号，审核按提交审`);
+    }
+  }
+}
+
 // ---------- 体检 ----------
 function cmdDoctor(pos) {
   const dir = path.resolve(pos[0] || '.');
@@ -271,6 +304,7 @@ function cmdDoctor(pos) {
     st ? warn(`有 ${st.split('\n').length} 个未提交的改动`) : ok('工作区干净');
     const wts = git(['worktree', 'list'], dir).out.split('\n').length;
     if (wts > 1) ok(`${wts - 1} 个任务 worktree（ai-kit task list 查看）`);
+    checkTaskFlow(dir, cfg, warn);
   }
 
   log('\n已安装的工具（没装的不影响使用，按需安装）');
