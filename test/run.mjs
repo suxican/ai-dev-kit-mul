@@ -370,6 +370,88 @@ test('task new 不写 ID：自动编号并告诉用户', () => {
   assert.ok(r.stdout.includes('任务 ID：OPS-13'), r.stdout);
 });
 
+test('task new 自动编号的边界：起点记录、同名引用、文件名、重复计票、大整数', () => {
+  const NL = String.fromCharCode(10);
+  const mk = (name) => {
+    const d = path.join(tmp, name);
+    assert.equal(kit(['init', name]).status, 0);
+    const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
+    g(['add', '-A']); g(['commit', '-qm', 'init']); g(['branch', '-M', 'main']);
+    return { d, g, branch: () => g(['branch', '--show-current']).stdout.trim() };
+  };
+
+  // 1. --base 指向别的分支：那边已登记的编号不能重用（当前分支是缺这条记录的旧分支）
+  let { d, g, branch } = mk('edge1');
+  g(['branch', 'old']);
+  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| T001 | x | DONE | 无 | x | | |' + NL);
+  fs.writeFileSync(path.join(d, 'docs/ai/tasks/T001.md'), '# T001');
+  g(['add', '-A']); g(['commit', '-qm', 'docs(T001): record']);
+  g(['switch', '-q', 'old']);
+  let r = kit(['task', 'new', '--no-worktree', '--base', 'main'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T002'), '不能重用 main 上已登记的 T001：' + r.stdout);
+  assert.equal(branch(), 'task/T002');
+  g(['switch', '-q', 'old']);
+  r = kit(['task', 'new', '--base', 'main'], d); // worktree 模式
+  assert.ok(r.stdout.includes('任务 ID：T003'), r.stdout);
+
+  // 2. 同名分支和标签、只有标签、大小写不同的分支：不能漏计，也不能切进已有分支后还说“自动分配”
+  ({ d, g, branch } = mk('edge2'));
+  g(['branch', 'task/T001']); g(['tag', 'task/T001']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T002'), r.stdout);
+  assert.equal(branch(), 'task/T002');
+  g(['switch', '-q', 'main']);
+  g(['tag', 'task/T005']); // 只有标签
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T006'), r.stdout);
+  g(['switch', '-q', 'main']);
+  g(['branch', 'task/t010']); // Windows 上与 task/T010 是同一个引用
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const got = (r.stdout.match(/任务 ID：(\S+)/) || [])[1] || '';
+  assert.ok(got && !['t010', 't001', 't002', 't006'].includes(got.toLowerCase()), '不能撞已有分支（不分大小写）：' + r.stdout);
+  assert.ok(r.stdout.includes('自动分配'), r.stdout);
+
+  // 3. 文件名：Markdown 模式只认 <ID>.md 文件，不认 .txt 和目录；无标题的 backlog 文件也要认
+  ({ d, g, branch } = mk('edge3'));
+  fs.writeFileSync(path.join(d, 'docs/ai/tasks/T003.md'), '# T003');
+  fs.writeFileSync(path.join(d, 'docs/ai/tasks/T099.txt'), 'x');
+  fs.mkdirSync(path.join(d, 'docs/ai/tasks/T100'));
+  fs.writeFileSync(path.join(d, 'docs/ai/tasks/T100/README.md'), 'x');
+  g(['add', '-A']); g(['commit', '-qm', 'files']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：T004'), '.txt 和目录不能计入：' + r.stdout);
+  const e3 = mk('edge3b');
+  fs.mkdirSync(path.join(e3.d, 'backlog', 'tasks'), { recursive: true });
+  fs.writeFileSync(path.join(e3.d, 'backlog', 'tasks', 'task-1.md'), 'x');
+  fs.writeFileSync(path.join(e3.d, 'backlog', 'tasks', 'notes.txt'), 'x');
+  e3.g(['add', '-A']); e3.g(['commit', '-qm', 'backlog']);
+  fs.writeFileSync(path.join(e3.d, '.ai-kit.json'), JSON.stringify({ kitVersion: '0.2.2', tasks: 'backlog' }));
+  e3.g(['commit', '-qam', 'cfg']);
+  r = kit(['task', 'new', '--no-worktree'], e3.d);
+  assert.ok(r.stdout.includes('任务 ID：task-2'), '无标题的 task-1.md 要计入：' + r.stdout);
+
+  // 4. 同一个任务出现在多个来源只算一个：task-7 文件 + task/task-7 分支 + task/T004 分支 → 两个前缀各一票，T 优先
+  ({ d, g, branch } = mk('edge4'));
+  fs.mkdirSync(path.join(d, 'backlog', 'tasks'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'backlog', 'tasks', 'task-7 - Foo.md'), 'x');
+  g(['add', '-A']); g(['commit', '-qm', 'backlog file']);
+  g(['branch', 'task/task-7']); g(['branch', 'task/T004']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：T005'), '重复计票会选错前缀：' + r.stdout);
+
+  // 5. 超过安全整数的编号：BigInt 递增，位宽保留
+  ({ d, g, branch } = mk('edge5'));
+  g(['branch', 'task/T9007199254740992']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T9007199254740993'), r.stdout);
+  assert.equal(branch(), 'task/T9007199254740993');
+});
+
 test('task new 不写 ID：Backlog.md 模式用 task-N', () => {
   const d = path.join(tmp, 'auto3');
   fs.mkdirSync(path.join(d, 'backlog', 'tasks'), { recursive: true });
