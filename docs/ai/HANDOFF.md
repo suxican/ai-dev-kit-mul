@@ -18,7 +18,6 @@ T003 已合并进 `main`，`task/T003` 已删除；本地只剩 `main`，尚未�
 
 1. 到 shoot_analysis_can 里 `ai-kit update`（v0.2.0），用新流程跑一个真实任务，含 `ai-kit task new` 的 worktree 与 Codex 审核，走完规划 → 执行 → 审核 → 合并 → 清理。指派时带上目录、分支和基准。
 2. v0.2 剩余：T001 Windows 实测（`npm link`、worktree）、T002 Backlog.md 联调；规划者确认 T003 对 T001 的依赖记录。
-3. roadmap：把版本号与规划的 V1–V5 对应起来，写入 V3/V4 的触发条件。
 
 ## 风险与未解决问题
 
