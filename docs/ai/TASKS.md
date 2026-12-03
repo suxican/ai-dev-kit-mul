@@ -7,4 +7,4 @@
 |---|---|---|---|---|---|---|
 | T001 | Windows 实测 ai-kit 全部命令 | TODO | — | 任意（在 Windows 上） | | |
 | T002 | Backlog.md 模式与 `backlog init` 联调 | TODO | — | Claude Code / Codex | | |
-| T003 | 在真实项目试用并修订剧本 | REVIEW | T001 | 多个工具轮流 | Claude Code | 待定 |
+| T003 | 在真实项目试用并修订剧本 | CHANGES_REQUESTED | T001 | 多个工具轮流 | Claude Code | Codex |
