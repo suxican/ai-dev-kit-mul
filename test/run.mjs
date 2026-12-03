@@ -264,8 +264,9 @@ test('--no-worktree 回归：不覆盖被忽略的本地文件、选项校验', 
   // 选项校验：list 不接受 --no-worktree；--dir 空值或缺值报错而不是抛异常；按“出现与否”判断互斥
   r = kit(['task', 'list', '--no-worktree'], d);
   assert.notEqual(r.status, 0);
-  r = kit(['task', 'new', 'T303', '--no-worktree', '--dir='], d);
-  assert.notEqual(r.status, 0);
+  r = kit(['task', 'new', 'T303', '--no-worktree', '--dir'], d);
+  assert.notEqual(r.status, 0, '裸 --dir 与 --no-worktree 同用应报参数错误');
+  assert.ok(!(r.stderr + r.stdout).includes('TypeError'), r.stderr);
   r = kit(['task', 'new', 'T303', '--no-worktree', '--dir='], d);
   assert.notEqual(r.status, 0, '空的 --dir 也算与 --no-worktree 同用或缺值');
   assert.equal(branch(), 'main');
@@ -276,6 +277,26 @@ test('--no-worktree 回归：不覆盖被忽略的本地文件、选项校验', 
   r = kit(['task', 'new', 'T305', '--base'], d);
   assert.notEqual(r.status, 0);
   assert.ok(!(r.stderr + r.stdout).includes('TypeError'), r.stderr);
+
+  // post-checkout 钩子失败：git 返回非零，但分支已切换。提示必须如实说明，不能说“未做任何改动”
+  const hook = path.join(d, '.git', 'hooks', 'post-checkout');
+  fs.writeFileSync(hook, '#!/bin/sh' + String.fromCharCode(10) + 'exit 42' + String.fromCharCode(10));
+  fs.chmodSync(hook, 0o755);
+  const probe = g(['switch', '-qc', 'hook-probe']);
+  if (probe.status !== 0) { // 钩子确实在这个环境里生效了才测（有的沙箱里 sh 起不来）
+    g(['switch', '-q', 'main']);
+    g(['branch', '-D', 'hook-probe']);
+    r = kit(['task', 'new', 'T306', '--no-worktree'], d);
+    assert.notEqual(r.status, 0, '钩子失败时应返回非零');
+    assert.equal(branch(), 'task/T306', '钩子失败时分支其实已切换');
+    assert.ok((r.stderr + r.stdout).includes('已经切换到 task/T306'), r.stderr + r.stdout);
+    assert.ok(!(r.stderr + r.stdout).includes('未做任何改动'), r.stderr + r.stdout);
+    g(['switch', '-q', 'main']);
+  } else {
+    g(['switch', '-q', 'main']);
+    g(['branch', '-D', 'hook-probe']);
+  }
+  fs.rmSync(hook);
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });

@@ -236,7 +236,15 @@ function cmdTask(pos, opt) {
       ? (exists ? ['switch', '--no-overwrite-ignore', branch] : ['switch', '--no-overwrite-ignore', '-c', branch, startSha.out])
       : (exists ? ['worktree', 'add', wt, branch] : ['worktree', 'add', '-b', branch, wt, startSha.out]);
     const r = here === branch ? { code: 0 } : git(args, root);
-    if (r.code !== 0) die(noWorktree ? `切换到 ${branch} 失败，未做任何改动（被 git 忽略的本地文件与目标分支冲突时会拒绝覆盖）：\n${r.err}` : r.err);
+    if (r.code !== 0) {
+      if (!noWorktree) die(r.err);
+      // git 返回非零不等于没动：post-checkout 钩子失败时，分支和文件其实已经切过去了。按实际状态如实报告。
+      const now = git(['branch', '--show-current'], root).out;
+      const branchExists = git(['rev-parse', '--verify', branch], root).code === 0;
+      if (now === branch) die(`git 返回了错误，但已经切换到 ${branch}（文件也已更新）。常见原因是 post-checkout 钩子失败，请检查当前状态：\n${r.err}`);
+      if (!exists && branchExists) die(`git 返回了错误，分支 ${branch} 已创建但没有切换过去，当前在 ${now || '游离 HEAD'}：\n${r.err}`);
+      die(`切换到 ${branch} 失败，未做任何改动（被 git 忽略的本地文件与目标分支冲突时会拒绝覆盖）：\n${r.err}`);
+    }
     if (noWorktree) {
       log(c.ok(`✔ 任务 ${id} 已切换到分支 ${branch}`) + c.dim(here === branch ? '（本来就在这个分支）' : ''));
       log(`  目录：${root}（没有创建 worktree）`);
