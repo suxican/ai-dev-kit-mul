@@ -216,9 +216,12 @@ function cmdTask(pos, opt) {
     if (git(['rev-parse', '--verify', 'HEAD'], root).code !== 0) die('仓库还没有任何提交，请先提交一次');
     if (fs.existsSync(wt)) die(`${wt} 已存在`);
     const exists = git(['rev-parse', '--verify', branch], root).code === 0;
-    // 新分支的实际起点：--base，否则是当前所在分支（游离 HEAD 时用短提交号）。已有分支的起点未知。
-    const startPoint = opt.base || git(['branch', '--show-current'], root).out || git(['rev-parse', '--short', 'HEAD'], root).out;
-    const args = exists ? ['worktree', 'add', wt, branch] : ['worktree', 'add', '-b', branch, wt, startPoint];
+    // 新分支的实际起点：--base，否则是当前所在分支（游离 HEAD 时是 HEAD）。已有分支的起点未知。
+    // 基准固定成提交号：HEAD、HEAD~1 这类相对引用在任务 worktree 里会重新解析，审核范围就错了。
+    const startRef = opt.base || git(['branch', '--show-current'], root).out || 'HEAD';
+    const startSha = exists ? null : git(['rev-parse', '--verify', `${startRef}^{commit}`], root);
+    if (startSha && startSha.code !== 0) die(`无法解析基准 ${startRef}：${startSha.err}`);
+    const args = exists ? ['worktree', 'add', wt, branch] : ['worktree', 'add', '-b', branch, wt, startSha.out];
     const r = git(args, root);
     if (r.code !== 0) die(r.err);
     log(c.ok(`✔ 任务 ${id} 的工作区已就绪`));
@@ -228,7 +231,7 @@ function cmdTask(pos, opt) {
     log(`  执行：「读 AGENTS.md，按执行剧本做任务 ${id}（目录 ${wt}，分支 ${branch}）」`);
     log(exists
       ? `  审核：「读 AGENTS.md，按审核剧本审核任务 ${id}（目录 ${wt}，分支 ${branch}，基准以任务记录为准）」`
-      : `  审核：「读 AGENTS.md，按审核剧本审核任务 ${id}（目录 ${wt}，分支 ${branch}，基准 ${startPoint}）」`);
+      : `  审核：「读 AGENTS.md，按审核剧本审核任务 ${id}（目录 ${wt}，分支 ${branch}，基准 ${startSha.out.slice(0, 12)}，即创建时的 ${startRef}）」`);
     if (exists) log(c.dim('  该分支已存在，创建它时的起点无法确定：请在任务记录里写明基准，或让审核者向你确认。'));
     log(c.dim('提示：worktree 之间不会同步未提交的文件，任务记录和 HANDOFF 也要提交后才能被其他工作区看到。'));
   } else if (sub === 'remove') {
@@ -261,10 +264,19 @@ function checkTaskFlow(dir, cfg, warn) {
 
   // 2. 单个提交混了多个任务 ID
   const subjects = git(['log', '-20', '--format=%h %s'], dir).out.split('\n').filter(Boolean);
+  // 已登记的任务 ID（总表和 task 分支）：纯字母的合法 ID 也要认
+  const known = new Set(branches.filter((x) => x.startsWith('task/')).map((x) => x.slice(5)));
+  const taskTable = path.join(dir, 'docs/ai/TASKS.md');
+  if (fs.existsSync(taskTable)) {
+    for (const l of read(taskTable).split('\n')) {
+      const m = l.match(/^\|\s*([\w.-]+)\s*\|[^|]*\|\s*(TODO|READY|IN_PROGRESS|REVIEW|DONE|BLOCKED|CHANGES_REQUESTED)\s*\|/);
+      if (m) known.add(m[1]);
+    }
+  }
   for (const line of subjects) {
-    // scope 里可以列多个 ID：feat(T001,T002): …；ID 沿用 task 命令的字符规则，且必须含数字（排除 handoff、api 这类普通 scope）
+    // scope 里可以列多个 ID：feat(T001,T002): …；ID 沿用 task 命令的字符规则，且含数字或是已登记的任务（排除 handoff、api 这类普通 scope）
     const ids = new Set([...line.matchAll(/\w+\(([^)]*)\)!?:/g)]
-      .flatMap((m) => m[1].split(/[,\s/+&、]+/)).filter((t) => /^[\w.-]*\d[\w.-]*$/.test(t)));
+      .flatMap((m) => m[1].split(/[,\s/+&、]+/)).filter((t) => known.has(t) || /^[\w.-]*\d[\w.-]*$/.test(t)));
     if (ids.size > 1) warn(`提交 ${line.slice(0, 7)} 同时涉及 ${[...ids].join('、')}，一个提交只应对应一个任务`);
   }
 

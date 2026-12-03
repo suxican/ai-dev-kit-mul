@@ -134,16 +134,27 @@ test('回归：派单基准、多 ID scope、非标准任务编号、清理提�
   g(['switch', '-qc', 'release/next']);
   let r = kit(['task', 'new', 'T123'], d);
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(r.stdout.includes('基准 release/next'), r.stdout);
+  const sha = g(['rev-parse', '--short=12', 'HEAD']).stdout.trim();
+  assert.ok(r.stdout.includes('基准 ' + sha + '，即创建时的 release/next'), r.stdout);
   assert.ok(!r.stdout.includes('基准 主分支'), r.stdout);
   // 显式 --base 优先
   r = kit(['task', 'new', 'T124', '--base', 'main'], d);
-  assert.ok(r.stdout.includes('基准 main'), r.stdout);
+  assert.ok(r.stdout.includes('，即创建时的 main'), r.stdout);
+  // 相对引用要固定成提交号：在任务 worktree 里提交后，按提示的基准仍能看到改动
+  r = kit(['task', 'new', 'T126', '--base', 'HEAD'], d);
+  const pinned = r.stdout.match(/基准 ([0-9a-f]{12})，即创建时的 HEAD/)?.[1];
+  assert.ok(pinned, r.stdout);
+  const wt6 = path.join(tmp, 'reg-T126');
+  fs.writeFileSync(path.join(wt6, 't126.txt'), 'x');
+  g(['add', '-A'], wt6); g(['commit', '-qm', 'feat(T126): x'], wt6);
+  assert.equal(g(['diff', '--name-only', pinned + '...task/T126'], wt6).stdout.trim(), 't126.txt');
+  assert.notEqual(kit(['task', 'new', 'T127', '--base', 'no-such-ref'], d).status, 0, '无法解析的基准应报错');
+  assert.ok(!exists(tmp, 'reg-T127') && g(['branch', '--list', 'task/T127']).stdout.trim() === '', '解析失败不应留下分支或目录');
   // 已有分支：不能给出未用于创建的基准
   g(['branch', 'task/T125', 'main']);
   r = kit(['task', 'new', 'T125', '--base', 'release/next'], d);
   assert.ok(r.stdout.includes('基准以任务记录为准') && !r.stdout.includes('基准 release/next'), r.stdout);
-  for (const id of ['T123', 'T124', 'T125']) kit(['task', 'remove', id], d);
+  for (const id of ['T123', 'T124', 'T125', 'T126']) kit(['task', 'remove', id], d);
   g(['switch', '-q', 'main']);
   // scope 里列多个 ID
   fs.writeFileSync(path.join(d, 'a.txt'), 'a');
@@ -157,6 +168,11 @@ test('回归：派单基准、多 ID scope、非标准任务编号、清理提�
   assert.ok(out.includes('同时涉及 T001、OPS_UI-4'), out);
   assert.ok(!out.includes('chore(handoff)') && !/同时涉及 handoff/.test(out), out);
   assert.ok(out.includes('任务 OPS_UI-4 为 REVIEW'), out);
+  // 已登记的纯字母任务 ID 也要识别混合提交
+  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| infra | x | TODO | 无 | x | | |' + String.fromCharCode(10) + '| upgrade | x | TODO | 无 | x | | |' + String.fromCharCode(10));
+  g(['commit', '-qam', 'feat(infra,upgrade): two tracked tasks']);
+  out = kit(['doctor', 'reg']).stdout;
+  assert.ok(out.includes('同时涉及 infra、upgrade'), out);
   // 清理提示不把分支名拼进可复制命令
   g(['branch', 'task/review(1)']);
   out = kit(['doctor', 'reg']).stdout;
