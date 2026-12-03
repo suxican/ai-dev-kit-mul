@@ -3,20 +3,23 @@
 > 每次会话结束时**覆盖写**本文件，只保留最新状态。历史看 git log 和任务记录。
 
 - **更新时间**：2026-12-03
-- **更新者**（工具/模型）：Codex
-- **当前分支**：task/T004
+- **更新者**（工具/模型）：Claude Code / Sonnet 5.5
+- **当前分支**：main
 
-## 当前任务
+## 进行中的任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T004 | task new 增加 --no-worktree（v0.2.1） | DONE（待合并决定） | Claude Code | task/T004 |
+| — | 无进行中的任务（T004 已 DONE 并合并到 main，v0.2.1） | — | — | main |
 
 ## 下一步
 
-1. T004 第三轮复审通过。实现 `6d4abce` 和复审记录均在 `task/T004`，待用户决定是否合并到 `main`。`npm test` 10 项通过，另已验证 HEAD 锁和钩子报错时的提示，以及 `shoot_analysis_can` 隔离克隆中的正常切换。
-2. shoot_analysis_can 的 T003 正由 Codex 在 worktree 里执行；之后用 Claude Code 审核，验证 worktree 流程完整走通。
-3. v0.2 剩余：T001 Windows 实测（`npm link`、worktree）、T002 Backlog.md 联调；规划者确认 T003 对 T001 的依赖记录。
+T004 已合并进 `main`（`1df9eee`），`task/T004` 分支还在（删除需用户授权），尚未推送远程（需用户授权）。
+
+1. 用户决定是否删除已合并的 `task/T004`（`git branch -d task/T004`）。
+2. 到 shoot_analysis_can 里 `ai-kit update`（v0.2.1），再试一次 `ai-kit task new <ID> --no-worktree`。
+3. shoot_analysis_can 的 T003 正由 Codex 在 worktree 里执行；之后用 Claude Code 审核，验证 worktree 流程完整走通（含合并、`task remove`、删分支）。
+4. v0.2 剩余：T001 Windows 实测（`npm link`、worktree）、T002 Backlog.md 联调；规划者确认 T003 对 T001 的依赖记录。
 
 ## 风险与未解决问题
 
