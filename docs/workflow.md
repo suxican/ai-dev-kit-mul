@@ -1,0 +1,76 @@
+# 工作流：哪个节点用哪个工具
+
+## 节点分工（默认值，按实际效果和额度调整）
+
+| 节点 | 首选 | 备选 | 产出 |
+|---|---|---|---|
+| 需求讨论、头脑风暴 | Claude Desktop | Claude Code | 结论交给 Claude Code 写入 `docs/ai/` |
+| 方案设计、拆任务 | Claude Code（强模型） | Codex | 方案 + 任务（TODO） |
+| 大型代码库分析、资料调研 | Antigravity | Claude Code | `docs/ai/context/` 更新 |
+| UI / 前端页面 | Antigravity 或 Cursor | Codex | 代码 + 执行记录 |
+| 后端、批量实现、重构 | Codex | Cursor | 代码 + 执行记录 |
+| 单元测试 | Codex | Cursor | 测试 + 结果 |
+| 代码审核 | 与执行者**不同**的工具 | — | 审核记录 |
+| Bug 分析 | Claude Code | Codex | 根因写进任务记录 |
+| 安全、架构审核 | Claude Code（强模型） | Codex | 审核记录 / ADR |
+
+### 按复杂度选协作方式
+
+| 模式 | 适合 | 流程 |
+|---|---|---|
+| A 单工具 | 小 bug、文案、配置 | 一个工具直接做，结束时写交接 |
+| B 双工具 | 普通功能 | 工具 1 规划 → 工具 2 执行 → 工具 1 审核 |
+| C 三工具 | 核心模块、安全敏感 | 规划 → 执行 → 第三个工具独立审核 |
+| D 并行 | 互不依赖的多个任务 | 每个任务 `ai-kit task new`，不同工具在各自 worktree 里执行 |
+
+不是所有需求都需要多个 AI。工具越多，额度消耗和意见分歧也越多。
+
+## 常用提示词
+
+各工具通用，开头都是「读 AGENTS.md」。
+
+**接手项目 / 新会话开场**
+```
+读 AGENTS.md 和 docs/ai/HANDOFF.md，告诉我当前状态和你建议的下一步，先不要改任何东西。
+```
+
+**规划**
+```
+读 AGENTS.md，按规划剧本处理这个需求：<需求描述>。
+先问清楚不明确的地方，再写方案和任务，任务先设为 TODO 等我确认。
+```
+
+**确认任务**
+```
+任务 T001–T004 确认，设为 READY。
+```
+
+**执行**
+```
+读 AGENTS.md，按执行剧本做任务 T001。
+```
+
+**审核**
+```
+读 AGENTS.md，按审核剧本审核任务 T001。
+```
+
+**额度快用完 / 要换工具**
+```
+马上按交接剧本交接：更新任务记录和 HANDOFF，提交。
+```
+
+## 并行开发
+
+```bash
+ai-kit task new T002          # 创建 ../my-app-T002，分支 task/T002
+ai-kit task new T003
+# 用 Cursor 打开 ../my-app-T002，用 Codex 打开 ../my-app-T003，各自执行
+ai-kit task list
+# 审核通过后，在主目录合并（需要你确认）
+git merge --no-ff task/T002
+ai-kit task remove T002
+```
+
+注意：worktree 之间不会同步未提交的文件。任务记录和 HANDOFF 要提交后，其他工作区才看得到（合并或 `git checkout task/T002 -- docs/ai`）。
+如果任务记录用 Backlog.md，建议任务状态只在主目录里改，避免多个分支同时改同一个任务文件。

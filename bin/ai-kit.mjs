@@ -1,0 +1,318 @@
+#!/usr/bin/env node
+// ai-kit：把「多 AI 协作协议」装进项目、升级、管理任务 worktree、体检。
+// 零依赖，Node >= 18，Windows / macOS / Linux 通用。
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const TEMPLATE = path.join(KIT_ROOT, 'template');
+const KIT_VERSION = JSON.parse(fs.readFileSync(path.join(KIT_ROOT, 'package.json'), 'utf8')).version;
+const CONFIG_FILE = '.ai-kit.json';
+const BEGIN = '<!-- ai-kit:begin -->';
+const END = '<!-- ai-kit:end -->';
+
+// 文件分三类：
+//  block   —— 只替换 BEGIN/END 之间的内容，其余部分归项目所有
+//  managed —— 整个文件归 kit 所有，update 时覆盖
+//  seed    —— 只在不存在时创建，之后归项目所有
+const BLOCK_FILES = ['AGENTS.md', 'CLAUDE.md'];
+const MANAGED_DIRS = ['docs/ai/playbooks'];
+
+// ---------- 小工具 ----------
+const c = {
+  ok: (s) => `\x1b[32m${s}\x1b[0m`,
+  warn: (s) => `\x1b[33m${s}\x1b[0m`,
+  err: (s) => `\x1b[31m${s}\x1b[0m`,
+  dim: (s) => `\x1b[2m${s}\x1b[0m`,
+};
+const log = (...a) => console.log(...a);
+const die = (msg) => { console.error(c.err('✖ ' + msg)); process.exit(1); };
+
+function parseArgs(argv) {
+  const pos = [], opt = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith('--')) {
+      const [k, v] = a.slice(2).split('=');
+      if (v !== undefined) opt[k] = v;
+      else if (argv[i + 1] && !argv[i + 1].startsWith('--')) opt[k] = argv[++i];
+      else opt[k] = true;
+    } else pos.push(a);
+  }
+  return { pos, opt };
+}
+
+function walk(dir, base = dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(dir, e.name);
+    return e.isDirectory() ? walk(p, base) : [path.relative(base, p).split(path.sep).join('/')];
+  });
+}
+
+const read = (p) => fs.readFileSync(p, 'utf8');
+function write(p, content) {
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, content);
+}
+
+function run(cmd, args, cwd) {
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', shell: false });
+  return { code: r.status ?? 1, out: (r.stdout || '').trim(), err: (r.stderr || '').trim() };
+}
+const git = (args, cwd) => run('git', args, cwd);
+
+function hasCommand(cmd) {
+  const finder = process.platform === 'win32' ? 'where' : 'which';
+  return run(finder, [cmd]).code === 0;
+}
+
+function extractBlock(text) {
+  const s = text.indexOf(BEGIN), e = text.indexOf(END);
+  if (s === -1 || e === -1 || e < s) return null;
+  return text.slice(s, e + END.length);
+}
+
+// 把模板中的 kit 区块合并进项目文件
+function mergeBlock(target, templateText, fileName) {
+  const block = extractBlock(templateText);
+  if (!fs.existsSync(target)) return { content: templateText, action: 'created' };
+  const cur = read(target);
+  const old = extractBlock(cur);
+  if (old) {
+    if (old === block) return { content: cur, action: 'unchanged' };
+    return { content: cur.replace(old, block), action: 'updated' };
+  }
+  // 已有文件但没有 kit 区块：插入，保留原有内容
+  if (fileName === 'CLAUDE.md') {
+    const lines = cur.split(/\r?\n/);
+    const hasImport = lines.some((l) => l.trim() === '@AGENTS.md');
+    const rest = hasImport ? lines.filter((l) => l.trim() !== '@AGENTS.md').join('\n') : cur;
+    return { content: `@AGENTS.md\n\n${block}\n\n${rest.trimStart()}`, action: 'merged' };
+  }
+  const m = cur.match(/^# .*\r?\n/);
+  if (m) return { content: m[0] + '\n' + block + '\n\n' + cur.slice(m[0].length).trimStart(), action: 'merged' };
+  return { content: block + '\n\n' + cur, action: 'merged' };
+}
+
+function loadConfig(dir) {
+  const p = path.join(dir, CONFIG_FILE);
+  return fs.existsSync(p) ? JSON.parse(read(p)) : null;
+}
+function saveConfig(dir, cfg) {
+  write(path.join(dir, CONFIG_FILE), JSON.stringify(cfg, null, 2) + '\n');
+}
+
+function report(rel, action) {
+  const tag = { created: c.ok('新建'), updated: c.ok('更新'), merged: c.warn('合并'), unchanged: c.dim('不变'), skipped: c.dim('保留') }[action] || action;
+  log(`  ${tag}  ${rel}`);
+}
+
+// ---------- 安装 / 升级 ----------
+function apply(dir, cfg, mode) {
+  // 1. 区块文件
+  const blockFiles = [...BLOCK_FILES];
+  if (cfg.gemini) blockFiles.push('GEMINI.md');
+  for (const f of blockFiles) {
+    const src = f === 'GEMINI.md' ? path.join(TEMPLATE, 'optional', f) : path.join(TEMPLATE, f);
+    const r = mergeBlock(path.join(dir, f), read(src), f);
+    if (r.action !== 'unchanged') write(path.join(dir, f), r.content);
+    report(f, r.action);
+  }
+
+  // 2. 其余模板文件
+  const files = walk(TEMPLATE).filter((f) => !BLOCK_FILES.includes(f) && !f.startsWith('optional/'));
+  const seeds = cfg.tasks === 'markdown' ? walk(path.join(TEMPLATE, 'tasks-markdown')) : [];
+  for (const f of files) {
+    if (f.startsWith('tasks-markdown/')) continue;
+    const managed = MANAGED_DIRS.some((d) => f.startsWith(d + '/'));
+    const dst = path.join(dir, f);
+    const src = read(path.join(TEMPLATE, f));
+    if (!fs.existsSync(dst)) { write(dst, src); report(f, 'created'); }
+    else if (managed) {
+      if (read(dst) === src) report(f, 'unchanged');
+      else { write(dst, src); report(f, 'updated'); }
+    } else if (mode === 'init') report(f, 'skipped');
+  }
+  for (const f of seeds) {
+    const dst = path.join(dir, f);
+    if (!fs.existsSync(dst)) { write(dst, read(path.join(TEMPLATE, 'tasks-markdown', f))); report(f, 'created'); }
+  }
+}
+
+function cmdInit(pos, opt) {
+  const dir = path.resolve(pos[0] || '.');
+  fs.mkdirSync(dir, { recursive: true });
+  if (loadConfig(dir) && !opt.force) die(`${dir} 已经安装过 ai-kit。升级请用：ai-kit update，重装请加 --force`);
+
+  let tasks = opt.tasks || 'auto';
+  if (tasks === 'auto') tasks = fs.existsSync(path.join(dir, 'backlog')) ? 'backlog' : 'markdown';
+  if (!['backlog', 'markdown'].includes(tasks)) die('--tasks 只能是 backlog、markdown 或 auto');
+
+  const cfg = { kitVersion: KIT_VERSION, tasks, gemini: !!opt.gemini, installedAt: new Date().toISOString() };
+  log(`\n在 ${dir} 安装 ai-dev-kit v${KIT_VERSION}（任务记录：${tasks}）\n`);
+  apply(dir, cfg, 'init');
+  saveConfig(dir, cfg);
+  report(CONFIG_FILE, 'created');
+
+  if (git(['rev-parse', '--is-inside-work-tree'], dir).code !== 0) {
+    const r = git(['init'], dir);
+    log(r.code === 0 ? `  ${c.ok('git')}   已初始化仓库` : c.warn('  未能 git init：' + r.err));
+  }
+
+  log('\n接下来：');
+  log('  1. 填写 AGENTS.md 下半部分「项目信息」（技术栈、常用命令最重要），可以让任一 AI 帮你填。');
+  if (tasks === 'backlog') {
+    log(hasCommand('backlog')
+      ? '  2. 运行 backlog init 初始化任务看板（问到 AI 指令文件时选 MCP 或跳过，AGENTS.md 已经由 ai-kit 维护）。'
+      : '  2. 安装 Backlog.md：npm i -g backlog.md，然后运行 backlog init。');
+  } else {
+    log('  2. 任务记录在 docs/ai/TASKS.md。以后想换成 Backlog.md：backlog init 后运行 ai-kit update --tasks backlog。');
+  }
+  log('  3. 提交：git add -A && git commit -m "chore: 安装 ai-dev-kit"');
+  log('  4. 在任意 AI 工具里说：「读 AGENTS.md，按规划剧本帮我把 <需求> 拆成任务」。');
+  log('  运行 ai-kit doctor 检查环境。\n');
+}
+
+function cmdUpdate(pos, opt) {
+  const dir = path.resolve(pos[0] || '.');
+  const cfg = loadConfig(dir);
+  if (!cfg) die(`${dir} 还没有安装 ai-kit，请先运行 ai-kit init`);
+  if (opt.tasks) cfg.tasks = opt.tasks;
+  if (opt.gemini) cfg.gemini = true;
+  log(`\n升级 ${dir}：v${cfg.kitVersion} → v${KIT_VERSION}\n`);
+  apply(dir, cfg, 'update');
+  cfg.kitVersion = KIT_VERSION;
+  cfg.updatedAt = new Date().toISOString();
+  saveConfig(dir, cfg);
+  log('\n完成。用 git diff 查看改动后再提交。\n');
+}
+
+// ---------- 任务 worktree ----------
+function repoRoot(dir) {
+  const r = git(['rev-parse', '--show-toplevel'], dir);
+  if (r.code !== 0) die('当前目录不是 git 仓库');
+  return path.resolve(r.out);
+}
+
+function cmdTask(pos, opt) {
+  const [sub, id] = pos;
+  const root = repoRoot(process.cwd());
+  const name = path.basename(root);
+
+  if (sub === 'list' || !sub) {
+    log(git(['worktree', 'list'], root).out);
+    return;
+  }
+  if (!id) die(`用法：ai-kit task ${sub} <任务ID>`);
+  if (!/^[\w.-]+$/.test(id)) die('任务 ID 只能包含字母、数字、. _ -');
+  const wt = path.resolve(opt.dir || path.join(root, '..', `${name}-${id}`));
+  const branch = `task/${id}`;
+
+  if (sub === 'new') {
+    if (git(['rev-parse', '--verify', 'HEAD'], root).code !== 0) die('仓库还没有任何提交，请先提交一次');
+    if (fs.existsSync(wt)) die(`${wt} 已存在`);
+    const exists = git(['rev-parse', '--verify', branch], root).code === 0;
+    const args = exists ? ['worktree', 'add', wt, branch] : ['worktree', 'add', '-b', branch, wt, opt.base || 'HEAD'];
+    const r = git(args, root);
+    if (r.code !== 0) die(r.err);
+    log(c.ok(`✔ 任务 ${id} 的工作区已就绪`));
+    log(`  目录：${wt}`);
+    log(`  分支：${branch}${exists ? '（已存在，直接检出）' : ''}`);
+    log(`\n用要分配的 AI 工具打开这个目录，然后说：「读 AGENTS.md，执行任务 ${id}」。`);
+    log(c.dim('提示：worktree 之间不会同步未提交的文件，任务记录和 HANDOFF 也要提交后才能被其他工作区看到。'));
+  } else if (sub === 'remove') {
+    const r = git(['worktree', 'remove', wt], root);
+    if (r.code !== 0) die(r.err + '\n（有未提交修改时 git 会拒绝删除，请先处理）');
+    log(c.ok(`✔ 已移除 ${wt}`) + c.dim(`（分支 ${branch} 保留，合并后可用 git branch -d ${branch} 删除）`));
+  } else die(`未知子命令：task ${sub}`);
+}
+
+// ---------- 体检 ----------
+function cmdDoctor(pos) {
+  const dir = path.resolve(pos[0] || '.');
+  let problems = 0;
+  const ok = (m) => log('  ' + c.ok('✔') + ' ' + m);
+  const bad = (m) => { problems++; log('  ' + c.err('✖') + ' ' + m); };
+  const warn = (m) => log('  ' + c.warn('!') + ' ' + m);
+
+  log(`\nai-dev-kit v${KIT_VERSION} 体检：${dir}\n\n项目文件`);
+  const cfg = loadConfig(dir);
+  if (!cfg) bad('未安装 ai-kit（运行 ai-kit init）');
+  else if (cfg.kitVersion !== KIT_VERSION) warn(`项目使用 v${cfg.kitVersion}，当前 kit 为 v${KIT_VERSION}，可运行 ai-kit update`);
+  else ok(`已安装 v${cfg.kitVersion}，任务记录：${cfg.tasks}`);
+
+  const agents = path.join(dir, 'AGENTS.md');
+  if (!fs.existsSync(agents)) bad('缺少 AGENTS.md');
+  else {
+    const t = read(agents);
+    extractBlock(t) ? ok('AGENTS.md 含协作协议') : bad('AGENTS.md 缺少 ai-kit 区块');
+    const tableRows = t.split('\n').filter((l) => /^\| (安装依赖|本地运行|测试|构建) \| *\|$/.test(l.trim()));
+    if (tableRows.length) warn(`AGENTS.md「常用命令」还有 ${tableRows.length} 项没填`);
+  }
+  const claude = path.join(dir, 'CLAUDE.md');
+  if (!fs.existsSync(claude)) bad('缺少 CLAUDE.md（Claude Code 有 CLAUDE.md 时不会读 AGENTS.md）');
+  else read(claude).split(/\r?\n/).some((l) => l.trim() === '@AGENTS.md') ? ok('CLAUDE.md 导入了 AGENTS.md') : bad('CLAUDE.md 没有 @AGENTS.md 导入行');
+  if (fs.existsSync(path.join(dir, 'GEMINI.md')) && !extractBlock(read(path.join(dir, 'GEMINI.md'))))
+    warn('存在 GEMINI.md 但没有转发到 AGENTS.md：Antigravity 会优先读 GEMINI.md');
+  for (const f of ['docs/ai/HANDOFF.md', 'docs/ai/playbooks/plan.md', 'docs/ai/playbooks/execute.md', 'docs/ai/playbooks/review.md', 'docs/ai/playbooks/handoff.md'])
+    fs.existsSync(path.join(dir, f)) ? ok(f) : bad(`缺少 ${f}`);
+  if (cfg?.tasks === 'backlog' && !fs.existsSync(path.join(dir, 'backlog'))) bad('配置为 backlog 但没有 backlog/ 目录（运行 backlog init）');
+
+  log('\nGit');
+  const inRepo = git(['rev-parse', '--is-inside-work-tree'], dir).code === 0;
+  if (!inRepo) bad('不是 git 仓库');
+  else {
+    ok('git 仓库');
+    const st = git(['status', '--porcelain'], dir).out;
+    st ? warn(`有 ${st.split('\n').length} 个未提交的改动`) : ok('工作区干净');
+    const wts = git(['worktree', 'list'], dir).out.split('\n').length;
+    if (wts > 1) ok(`${wts - 1} 个任务 worktree（ai-kit task list 查看）`);
+  }
+
+  log('\n已安装的工具（没装的不影响使用，按需安装）');
+  const tools = [
+    ['git', '版本管理（必需）'], ['node', 'ai-kit 运行环境（必需）'],
+    ['claude', 'Claude Code'], ['codex', 'Codex CLI'], ['agy', 'Antigravity CLI'],
+    ['cursor-agent', 'Cursor CLI'], ['gemini', 'Gemini CLI'],
+    ['backlog', 'Backlog.md 任务看板'], ['rulesync', 'rulesync 规则同步'], ['specify', 'GitHub Spec Kit'],
+  ];
+  for (const [cmd, desc] of tools) {
+    if (hasCommand(cmd)) ok(`${cmd.padEnd(13)} ${desc}`);
+    else if (cmd === 'git' || cmd === 'node') bad(`${cmd.padEnd(13)} ${desc}`);
+    else log('  ' + c.dim(`- ${cmd.padEnd(13)} ${desc}`));
+  }
+
+  log(problems ? c.err(`\n发现 ${problems} 个问题。\n`) : c.ok('\n一切正常。\n'));
+  process.exitCode = problems ? 1 : 0;
+}
+
+function help() {
+  log(`ai-kit v${KIT_VERSION} —— 多 AI 工具协同开发框架
+
+用法：
+  ai-kit init [目录] [--tasks auto|markdown|backlog] [--gemini] [--force]
+        把协作协议装进项目（默认当前目录；目录不存在会新建并 git init）
+  ai-kit update [目录] [--tasks markdown|backlog] [--gemini]
+        升级到当前 kit 版本：只替换 kit 管理的区块和剧本，不动项目自己的内容
+  ai-kit task new <ID> [--base 分支] [--dir 路径]
+        为任务创建独立 worktree（默认 ../<项目名>-<ID>，分支 task/<ID>）
+  ai-kit task list | ai-kit task remove <ID>
+  ai-kit doctor [目录]
+        检查项目文件、Git 状态和已安装的 AI 工具
+`);
+}
+
+const [cmd, ...rest] = process.argv.slice(2);
+const { pos, opt } = parseArgs(rest);
+switch (cmd) {
+  case 'init': cmdInit(pos, opt); break;
+  case 'update': cmdUpdate(pos, opt); break;
+  case 'task': cmdTask(pos, opt); break;
+  case 'doctor': cmdDoctor(pos); break;
+  case '-v': case '--version': log(KIT_VERSION); break;
+  default: help();
+}

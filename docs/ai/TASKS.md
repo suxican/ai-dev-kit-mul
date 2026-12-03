@@ -1,0 +1,10 @@
+# 任务总表
+
+> 未使用 Backlog.md 时的任务记录。每个任务的详情放在 `docs/ai/tasks/<ID>.md`（模板见 `docs/ai/tasks/T000-template.md`）。
+> 状态：TODO → READY → IN_PROGRESS → REVIEW → DONE；另有 BLOCKED、CHANGES_REQUESTED。
+
+| ID | 标题 | 状态 | 依赖 | 建议工具 | 执行者 | 审核者 |
+|---|---|---|---|---|---|---|
+| T001 | Windows 实测 ai-kit 全部命令 | TODO | — | 任意（在 Windows 上） | | |
+| T002 | Backlog.md 模式与 `backlog init` 联调 | TODO | — | Claude Code / Codex | | |
+| T003 | 在真实项目试用并修订剧本 | TODO | T001 | 多个工具轮流 | | |

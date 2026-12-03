@@ -1,0 +1,102 @@
+// 端到端测试：在临时目录里跑 init / update / task / doctor。运行：npm test
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'ai-kit.mjs');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-kit-test-'));
+const kit = (args, cwd = tmp) => spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8' });
+const git = (args, cwd) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
+const exists = (...p) => fs.existsSync(path.join(...p));
+let passed = 0;
+const test = (name, fn) => { fn(); passed++; console.log('  ✔ ' + name); };
+
+console.log('ai-kit 测试，临时目录：' + tmp);
+
+test('init 新项目：生成全部文件并 git init', () => {
+  const r = kit(['init', 'app']);
+  assert.equal(r.status, 0, r.stderr);
+  const d = path.join(tmp, 'app');
+  for (const f of ['AGENTS.md', 'CLAUDE.md', '.ai-kit.json', 'docs/ai/HANDOFF.md', 'docs/ai/TASKS.md',
+    'docs/ai/tasks/T000-template.md', 'docs/ai/playbooks/plan.md', 'docs/ai/decisions/0000-template.md'])
+    assert.ok(exists(d, f), '缺少 ' + f);
+  assert.ok(!exists(d, 'GEMINI.md'), '默认不应生成 GEMINI.md');
+  assert.ok(!exists(d, 'tasks-markdown'), '不应复制 tasks-markdown 目录本身');
+  assert.ok(exists(d, '.git'));
+  assert.equal(read(d, 'CLAUDE.md').split('\n')[0], '@AGENTS.md');
+});
+
+test('重复 init 被拒绝', () => {
+  assert.notEqual(kit(['init', 'app']).status, 0);
+});
+
+test('update 只替换 kit 区块和剧本，保留项目内容', () => {
+  const d = path.join(tmp, 'app');
+  const agents = path.join(d, 'AGENTS.md');
+  let t = read(agents);
+  t = t.replace('不重复做全项目分析', '旧版本文字').replace('<!-- 一两句话：这个项目是什么、给谁用、当前阶段 -->', '我的项目说明');
+  fs.writeFileSync(agents, t);
+  fs.writeFileSync(path.join(d, 'docs/ai/playbooks/plan.md'), '被改坏的剧本');
+  fs.writeFileSync(path.join(d, 'docs/ai/HANDOFF.md'), '我的交接内容');
+  const r = kit(['update', 'app']);
+  assert.equal(r.status, 0, r.stderr);
+  const after = read(agents);
+  assert.ok(after.includes('不重复做全项目分析'), 'kit 区块应被恢复');
+  assert.ok(!after.includes('旧版本文字'));
+  assert.ok(after.includes('我的项目说明'), '项目内容应保留');
+  assert.ok(read(d, 'docs/ai/playbooks/plan.md').startsWith('# 剧本：规划'), '剧本应被覆盖');
+  assert.equal(read(d, 'docs/ai/HANDOFF.md'), '我的交接内容', 'HANDOFF 属于项目，不应覆盖');
+});
+
+test('init 已有 AGENTS.md / CLAUDE.md 的项目：合并而不是覆盖', () => {
+  const d = path.join(tmp, 'legacy');
+  fs.mkdirSync(d);
+  fs.writeFileSync(path.join(d, 'AGENTS.md'), '# 老项目\n\n原有规则 A\n');
+  fs.writeFileSync(path.join(d, 'CLAUDE.md'), '原有 Claude 规则 B\n');
+  fs.mkdirSync(path.join(d, 'backlog'));
+  const r = kit(['init', 'legacy', '--gemini']);
+  assert.equal(r.status, 0, r.stderr);
+  const a = read(d, 'AGENTS.md');
+  assert.ok(a.startsWith('# 老项目\n'));
+  assert.ok(a.includes('<!-- ai-kit:begin -->') && a.includes('原有规则 A'));
+  const cl = read(d, 'CLAUDE.md');
+  assert.ok(cl.startsWith('@AGENTS.md\n') && cl.includes('原有 Claude 规则 B'));
+  assert.ok(exists(d, 'GEMINI.md'));
+  assert.equal(JSON.parse(read(d, '.ai-kit.json')).tasks, 'backlog', '有 backlog/ 时应自动选择 backlog');
+  assert.ok(!exists(d, 'docs/ai/TASKS.md'), 'backlog 模式不应生成 TASKS.md');
+  // 再 update 一次应保持幂等
+  const before = read(d, 'AGENTS.md');
+  kit(['update', 'legacy']);
+  assert.equal(read(d, 'AGENTS.md'), before);
+});
+
+test('task new / list / remove', () => {
+  const d = path.join(tmp, 'app');
+  git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '-A'], d);
+  git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], d);
+  let r = kit(['task', 'new', 'T001'], d);
+  assert.equal(r.status, 0, r.stderr);
+  const wt = path.join(tmp, 'app-T001');
+  assert.ok(exists(wt, 'AGENTS.md'));
+  assert.equal(git(['branch', '--show-current'], wt).stdout.trim(), 'task/T001');
+  assert.ok(kit(['task', 'list'], d).stdout.includes('app-T001'));
+  assert.notEqual(kit(['task', 'new', 'T001'], d).status, 0, '重复创建应失败');
+  assert.notEqual(kit(['task', 'new', '../evil'], d).status, 0, '非法 ID 应被拒绝');
+  r = kit(['task', 'remove', 'T001'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!exists(wt));
+});
+
+test('doctor：完整项目通过，空目录报错', () => {
+  const ok = kit(['doctor', 'app']);
+  assert.equal(ok.status, 0, ok.stdout);
+  fs.mkdirSync(path.join(tmp, 'empty'));
+  assert.notEqual(kit(['doctor', 'empty']).status, 0);
+});
+
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log(`\n全部 ${passed} 项通过`);
