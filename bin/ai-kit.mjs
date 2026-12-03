@@ -244,6 +244,12 @@ function checkTaskFlow(dir, cfg, warn) {
       const n = Number(git(['rev-list', '--count', `${base}..${b}`], dir).out);
       if (n > 0) warn(`${b} 比 ${base} 多 ${n} 个提交，尚未合并（合并需用户确认；合并前其他分支看不到它的任务状态和 HANDOFF）`);
     }
+    const inWorktree = new Set([...git(['worktree', 'list', '--porcelain'], dir).out.matchAll(/^branch refs\/heads\/(.+)$/gm)].map((m) => m[1].trim()));
+    // 已合并的任务分支只是残留，提示清理（不自动删；删除分支需用户授权）
+    const merged = git(['branch', '--merged', base, '--format=%(refname:short)'], dir).out.split('\n')
+      
+      .filter((x) => x.startsWith('task/') && x !== current && !inWorktree.has(x));
+    if (merged.length) warn(`${merged.length} 个任务分支已合并进 ${base}，可在用户同意后清理：git branch -d ${merged.join(' ')}`);
   }
 
   // 2. 单个提交混了多个任务 ID

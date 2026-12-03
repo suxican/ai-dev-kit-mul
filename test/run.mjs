@@ -117,6 +117,11 @@ test('doctor 任务流程：直接做在主分支、混合提交、未合并的�
   assert.ok(out.includes('task/T001 比 main 多 1 个提交'), out);
   assert.ok(!out.includes('没有 task/T001 分支'), out);
   assert.equal(kit(['doctor', 'flow']).status, 0, '流程警告不应让 doctor 失败');
+  g(['merge', '-q', '--no-ff', '-m', 'merge', 'task/T001']);
+  out = kit(['doctor', 'flow']).stdout;
+  assert.ok(out.includes('git branch -d task/T001'), out);
+  g(['switch', '-qc', 'task/T009']);
+  assert.ok(!kit(['doctor', 'flow']).stdout.includes('task/T009 '), '当前所在的任务分支不算残留');
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });
