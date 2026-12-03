@@ -1,5 +1,12 @@
 # 更新日志
 
+## 0.2.1 — 2026-12-03
+
+- `ai-kit task new <ID> --no-worktree`：不建 worktree，只建 `task/<ID>` 分支并在当前目录切过去（任务串行、项目文件很大时用）。已跟踪文件有未提交修改时拒绝；分支已存在则直接切换；不能和 `--dir` 同用；`task remove` 找不到目录时说明原因
+- `--no-worktree` 切换分支时不覆盖被 git 忽略的本地文件（`--no-overwrite-ignore`）；`--dir`/`--base` 缺值或空值报错，`--no-worktree` 只许用于 `task new`
+- `git switch` 返回非零时只报告能核实的分支状态和 git 原始错误，并提示运行 `git status`：post-checkout 钩子失败（分支已切换）、更新 HEAD 失败（分支没变但文件可能已改）都不再说“未做任何改动”
+- AGENTS.md 协议区块、README、workflow 补充何时用 worktree、何时不用
+
 ## 0.2.0 — 2026-12-02
 
 来自首个真实项目（Claude 执行 → Codex 审核）的试用反馈。

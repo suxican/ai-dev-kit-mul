@@ -1,6 +1,6 @@
 {
   "name": "ai-dev-kit",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "可插拔的多 AI 工具协同开发框架：让 Claude Code、Codex、Cursor、Antigravity 等通过仓库文件共享上下文",
   "type": "module",
   "bin": {

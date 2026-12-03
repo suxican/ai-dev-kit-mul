@@ -74,5 +74,7 @@ git merge --no-ff task/T002
 ai-kit task remove T002
 ```
 
+**什么时候不用 worktree**：任务串行、同一时间只有一个工具在做，或者项目里有大量依赖和数据（worktree 只检出被 git 跟踪的文件，`node_modules`、`.venv`、`data/` 这类被忽略的目录不会跟过去，要重装或另外链接）。这时用 `ai-kit task new <ID> --no-worktree`：只建 `task/<ID>` 分支并在当前目录切过去，工作区里已跟踪的文件必须先提交干净；做完提交后 `git switch` 回主分支。同一目录同一时间只能做一个任务。
+
 注意：worktree 之间不会同步未提交的文件。任务记录和 HANDOFF 要提交后，其他工作区才看得到（合并或 `git checkout task/T002 -- docs/ai`）。
 如果任务记录用 Backlog.md，建议任务状态只在主目录里改，避免多个分支同时改同一个任务文件。
