@@ -216,19 +216,79 @@ function cmdTask(pos, opt) {
     if (git(['rev-parse', '--verify', 'HEAD'], root).code !== 0) die('仓库还没有任何提交，请先提交一次');
     if (fs.existsSync(wt)) die(`${wt} 已存在`);
     const exists = git(['rev-parse', '--verify', branch], root).code === 0;
-    const args = exists ? ['worktree', 'add', wt, branch] : ['worktree', 'add', '-b', branch, wt, opt.base || 'HEAD'];
+    // 新分支的实际起点：--base，否则是当前所在分支（游离 HEAD 时是 HEAD）。已有分支的起点未知。
+    // 基准固定成提交号：HEAD、HEAD~1 这类相对引用在任务 worktree 里会重新解析，审核范围就错了。
+    const startRef = opt.base || git(['branch', '--show-current'], root).out || 'HEAD';
+    const startSha = exists ? null : git(['rev-parse', '--verify', `${startRef}^{commit}`], root);
+    if (startSha && startSha.code !== 0) die(`无法解析基准 ${startRef}：${startSha.err}`);
+    const args = exists ? ['worktree', 'add', wt, branch] : ['worktree', 'add', '-b', branch, wt, startSha.out];
     const r = git(args, root);
     if (r.code !== 0) die(r.err);
     log(c.ok(`✔ 任务 ${id} 的工作区已就绪`));
     log(`  目录：${wt}`);
     log(`  分支：${branch}${exists ? '（已存在，直接检出）' : ''}`);
-    log(`\n用要分配的 AI 工具打开这个目录，然后说：「读 AGENTS.md，执行任务 ${id}」。`);
+    log('\n用要分配的 AI 工具打开这个目录，然后说：');
+    log(`  执行：「读 AGENTS.md，按执行剧本做任务 ${id}（目录 ${wt}，分支 ${branch}）」`);
+    log(exists
+      ? `  审核：「读 AGENTS.md，按审核剧本审核任务 ${id}（目录 ${wt}，分支 ${branch}，基准以任务记录为准）」`
+      : `  审核：「读 AGENTS.md，按审核剧本审核任务 ${id}（目录 ${wt}，分支 ${branch}，基准 ${startSha.out.slice(0, 12)}，即创建时的 ${startRef}）」`);
+    if (exists) log(c.dim('  该分支已存在，创建它时的起点无法确定：请在任务记录里写明基准，或让审核者向你确认。'));
     log(c.dim('提示：worktree 之间不会同步未提交的文件，任务记录和 HANDOFF 也要提交后才能被其他工作区看到。'));
   } else if (sub === 'remove') {
     const r = git(['worktree', 'remove', wt], root);
     if (r.code !== 0) die(r.err + '\n（有未提交修改时 git 会拒绝删除，请先处理）');
     log(c.ok(`✔ 已移除 ${wt}`) + c.dim(`（分支 ${branch} 保留，合并后可用 git branch -d ${branch} 删除）`));
   } else die(`未知子命令：task ${sub}`);
+}
+
+// ---------- 任务流程检查（只警告，不算错误） ----------
+// 来自真实试用：任务直接做在主分支、一个提交混了多个任务、DONE 的分支没合并，都会让审核和回滚变难。
+function checkTaskFlow(dir, cfg, warn) {
+  const branches = git(['for-each-ref', '--format=%(refname:short)', 'refs/heads'], dir).out.split('\n').filter(Boolean);
+  const base = ['main', 'master'].find((b) => branches.includes(b));
+  const current = git(['branch', '--show-current'], dir).out;
+
+  // 1. 任务分支领先主分支、尚未合并
+  if (base) {
+    for (const b of branches.filter((x) => x.startsWith('task/'))) {
+      const n = Number(git(['rev-list', '--count', `${base}..${b}`], dir).out);
+      if (n > 0) warn(`${b} 比 ${base} 多 ${n} 个提交，尚未合并（合并需用户确认；合并前其他分支看不到它的任务状态和 HANDOFF）`);
+    }
+    const inWorktree = new Set([...git(['worktree', 'list', '--porcelain'], dir).out.matchAll(/^branch refs\/heads\/(.+)$/gm)].map((m) => m[1].trim()));
+    // 已合并的任务分支只是残留，提示清理（不自动删；删除分支需用户授权）
+    const merged = git(['branch', '--merged', base, '--format=%(refname:short)'], dir).out.split('\n')
+      .filter((x) => x.startsWith('task/') && x !== current && !inWorktree.has(x));
+    // 分支名不拼进可复制的命令（名字里可能有 shell 特殊字符），只列名字并给固定用法
+    if (merged.length) warn(`${merged.length} 个任务分支已合并进 ${base}：${merged.join('、')}。用户同意后可逐个用 git branch -d <分支名> 清理（分支名含特殊字符时请加引号）`);
+  }
+
+  // 2. 单个提交混了多个任务 ID
+  const subjects = git(['log', '-20', '--format=%h %s'], dir).out.split('\n').filter(Boolean);
+  // 已登记的任务 ID（总表和 task 分支）：纯字母的合法 ID 也要认
+  const known = new Set(branches.filter((x) => x.startsWith('task/')).map((x) => x.slice(5)));
+  const taskTable = path.join(dir, 'docs/ai/TASKS.md');
+  if (fs.existsSync(taskTable)) {
+    for (const l of read(taskTable).split('\n')) {
+      const m = l.match(/^\|\s*([\w.-]+)\s*\|[^|]*\|\s*(TODO|READY|IN_PROGRESS|REVIEW|DONE|BLOCKED|CHANGES_REQUESTED)\s*\|/);
+      if (m) known.add(m[1]);
+    }
+  }
+  for (const line of subjects) {
+    // scope 里可以列多个 ID：feat(T001,T002): …；ID 沿用 task 命令的字符规则，且含数字或是已登记的任务（排除 handoff、api 这类普通 scope）
+    const ids = new Set([...line.matchAll(/\w+\(([^)]*)\)!?:/g)]
+      .flatMap((m) => m[1].split(/[,\s/+&、]+/)).filter((t) => known.has(t) || /^[\w.-]*\d[\w.-]*$/.test(t)));
+    if (ids.size > 1) warn(`提交 ${line.slice(0, 7)} 同时涉及 ${[...ids].join('、')}，一个提交只应对应一个任务`);
+  }
+
+  // 3. 任务在做或待审，但没有 task/<ID> 分支，且当前就在主分支
+  const tasksFile = path.join(dir, 'docs/ai/TASKS.md');
+  if (cfg?.tasks === 'markdown' && fs.existsSync(tasksFile) && base && current === base) {
+    for (const line of read(tasksFile).split('\n')) {
+      const m = line.match(/^\|\s*([\w.-]+)\s*\|[^|]*\|\s*(IN_PROGRESS|REVIEW)\s*\|/);
+      if (m && !branches.includes(`task/${m[1]}`))
+        warn(`任务 ${m[1]} 为 ${m[2]}，但没有 task/${m[1]} 分支：改动可能直接做在 ${base} 上，请在任务记录写明提交号，审核按提交审`);
+    }
+  }
 }
 
 // ---------- 体检 ----------
@@ -271,6 +331,7 @@ function cmdDoctor(pos) {
     st ? warn(`有 ${st.split('\n').length} 个未提交的改动`) : ok('工作区干净');
     const wts = git(['worktree', 'list'], dir).out.split('\n').length;
     if (wts > 1) ok(`${wts - 1} 个任务 worktree（ai-kit task list 查看）`);
+    checkTaskFlow(dir, cfg, warn);
   }
 
   log('\n已安装的工具（没装的不影响使用，按需安装）');

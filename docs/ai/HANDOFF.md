@@ -2,25 +2,26 @@
 
 > 每次会话结束时**覆盖写**本文件，只保留最新状态。历史看 git log 和任务记录。
 
-- **更新时间**：2026-12-02
-- **更新者**（工具/模型）：Claude（claude.ai）
+- **更新时间**：2026-12-03
+- **更新者**（工具/模型）：Claude Code / Sonnet 5.5
 - **当前分支**：main
 
 ## 进行中的任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| — | v0.1 已完成（尚未提交） | DONE | Claude | main |
+| — | 无进行中的任务（T003 已 DONE 并合并到 main） | — | — | main |
 
 ## 下一步
 
-1. 用户首次提交：`git add -A && git commit -m "feat: ai-dev-kit v0.1.0"`。
-2. 用户在本机运行 `npm link`，然后 `ai-kit doctor` 确认 Windows 下工作正常。
-3. 选一个真实项目运行 `ai-kit init`，走一遍 规划 → 执行 → 审核 → 交接，把遇到的问题记到 docs/ai/TASKS.md。
+1. 用户决定是否清理已合并的 `task/T003`（`git branch -d task/T003`，需授权）和是否推送远程。
+2. 到 shoot_analysis_can 里 `ai-kit update`（v0.2.0），用新流程跑一个真实任务，含 `ai-kit task new` 的 worktree 与 Codex 审核，走完规划 → 执行 → 审核 → 合并 → 清理。
+3. v0.2 剩余：T001 Windows 实测（`npm link`、worktree）、T002 Backlog.md 联调；规划者确认 T003 对 T001 的依赖记录。
+4. roadmap：把版本号与规划的 V1–V5 对应起来，写入 V3/V4 的触发条件。
 
 ## 风险与未解决问题
 
-- CLI 只在 Linux 上测试过，Windows 尚未实测（路径、`where` 命令、中文输出编码）。
+- Windows 上已验证 `npm test` 8 项、临时 worktree 和隔离升级，实际安装后的 `npm link` 使用仍属 T001。T003 总表与详情的依赖记录不一致，需规划者确认 T001 是否阻塞 T003。
 - Backlog.md 模式未与真实的 `backlog init` 联调。
 
 ## 需要用户决定

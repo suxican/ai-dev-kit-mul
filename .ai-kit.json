@@ -1,6 +1,7 @@
 {
-  "kitVersion": "0.1.0",
+  "kitVersion": "0.2.0",
   "tasks": "markdown",
   "gemini": false,
-  "installedAt": "2026-12-03T04:24:05.637Z"
+  "installedAt": "2026-12-03T04:24:05.637Z",
+  "updatedAt": "2026-12-03T08:13:57.041Z"
 }

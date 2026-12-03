@@ -83,6 +83,7 @@ test('task new / list / remove', () => {
   const wt = path.join(tmp, 'app-T001');
   assert.ok(exists(wt, 'AGENTS.md'));
   assert.equal(git(['branch', '--show-current'], wt).stdout.trim(), 'task/T001');
+  assert.ok(r.stdout.includes('分支 task/T001'), r.stdout);
   assert.ok(kit(['task', 'list'], d).stdout.includes('app-T001'));
   assert.notEqual(kit(['task', 'new', 'T001'], d).status, 0, '重复创建应失败');
   assert.notEqual(kit(['task', 'new', '../evil'], d).status, 0, '非法 ID 应被拒绝');
@@ -96,6 +97,86 @@ test('doctor：完整项目通过，空目录报错', () => {
   assert.equal(ok.status, 0, ok.stdout);
   fs.mkdirSync(path.join(tmp, 'empty'));
   assert.notEqual(kit(['doctor', 'empty']).status, 0);
+});
+
+test('doctor 任务流程：直接做在主分支、混合提交、未合并的任务分支都会警告', () => {
+  const d = path.join(tmp, 'flow');
+  assert.equal(kit(['init', 'flow']).status, 0);
+  const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
+  g(['add', '-A']); g(['commit', '-qm', 'init']);
+  g(['branch', '-M', 'main']);
+  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| T001 | 示例 | REVIEW | 无 | x | x | |' + String.fromCharCode(10));
+  g(['commit', '-qam', 'feat(T001): a; docs(T002): b']);
+  let out = kit(['doctor', 'flow']).stdout;
+  assert.ok(out.includes('没有 task/T001 分支'), out);
+  assert.ok(out.includes('同时涉及 T001、T002'), out);
+  g(['switch', '-qc', 'task/T001']);
+  fs.writeFileSync(path.join(d, 'x.txt'), 'x');
+  g(['add', '-A']); g(['commit', '-qm', 'docs(T001): review']);
+  g(['switch', '-q', 'main']);
+  out = kit(['doctor', 'flow']).stdout;
+  assert.ok(out.includes('task/T001 比 main 多 1 个提交'), out);
+  assert.ok(!out.includes('没有 task/T001 分支'), out);
+  assert.equal(kit(['doctor', 'flow']).status, 0, '流程警告不应让 doctor 失败');
+  g(['merge', '-q', '--no-ff', '-m', 'merge', 'task/T001']);
+  out = kit(['doctor', 'flow']).stdout;
+  assert.ok(out.includes('已合并进 main：task/T001'), out);
+  g(['switch', '-qc', 'task/T009']);
+  assert.ok(!kit(['doctor', 'flow']).stdout.includes('task/T009 '), '当前所在的任务分支不算残留');
+});
+
+test('回归：派单基准、多 ID scope、非标准任务编号、清理提示', () => {
+  const d = path.join(tmp, 'reg');
+  assert.equal(kit(['init', 'reg']).status, 0);
+  const g = (a, cwd = d) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], cwd);
+  g(['add', '-A']); g(['commit', '-qm', 'init']); g(['branch', '-M', 'main']);
+  // 从 release/next 新建任务：基准应是实际起点，而不是「主分支」
+  g(['switch', '-qc', 'release/next']);
+  let r = kit(['task', 'new', 'T123'], d);
+  assert.equal(r.status, 0, r.stderr);
+  const sha = g(['rev-parse', '--short=12', 'HEAD']).stdout.trim();
+  assert.ok(r.stdout.includes('基准 ' + sha + '，即创建时的 release/next'), r.stdout);
+  assert.ok(!r.stdout.includes('基准 主分支'), r.stdout);
+  // 显式 --base 优先
+  r = kit(['task', 'new', 'T124', '--base', 'main'], d);
+  assert.ok(r.stdout.includes('，即创建时的 main'), r.stdout);
+  // 相对引用要固定成提交号：在任务 worktree 里提交后，按提示的基准仍能看到改动
+  r = kit(['task', 'new', 'T126', '--base', 'HEAD'], d);
+  const pinned = r.stdout.match(/基准 ([0-9a-f]{12})，即创建时的 HEAD/)?.[1];
+  assert.ok(pinned, r.stdout);
+  const wt6 = path.join(tmp, 'reg-T126');
+  fs.writeFileSync(path.join(wt6, 't126.txt'), 'x');
+  g(['add', '-A'], wt6); g(['commit', '-qm', 'feat(T126): x'], wt6);
+  assert.equal(g(['diff', '--name-only', pinned + '...task/T126'], wt6).stdout.trim(), 't126.txt');
+  assert.notEqual(kit(['task', 'new', 'T127', '--base', 'no-such-ref'], d).status, 0, '无法解析的基准应报错');
+  assert.ok(!exists(tmp, 'reg-T127') && g(['branch', '--list', 'task/T127']).stdout.trim() === '', '解析失败不应留下分支或目录');
+  // 已有分支：不能给出未用于创建的基准
+  g(['branch', 'task/T125', 'main']);
+  r = kit(['task', 'new', 'T125', '--base', 'release/next'], d);
+  assert.ok(r.stdout.includes('基准以任务记录为准') && !r.stdout.includes('基准 release/next'), r.stdout);
+  for (const id of ['T123', 'T124', 'T125', 'T126']) kit(['task', 'remove', id], d);
+  g(['switch', '-q', 'main']);
+  // scope 里列多个 ID
+  fs.writeFileSync(path.join(d, 'a.txt'), 'a');
+  g(['add', '-A']); g(['commit', '-qm', 'feat(T001,OPS_UI-4): both']);
+  fs.writeFileSync(path.join(d, 'b.txt'), 'b');
+  g(['add', '-A']); g(['commit', '-qm', 'chore(handoff): only one']);
+  // 非标准编号的 REVIEW 任务且没有分支
+  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| OPS_UI-4 | x | REVIEW | 无 | x | x | |' + String.fromCharCode(10));
+  g(['commit', '-qam', 'docs(OPS_UI-4): row']);
+  let out = kit(['doctor', 'reg']).stdout;
+  assert.ok(out.includes('同时涉及 T001、OPS_UI-4'), out);
+  assert.ok(!out.includes('chore(handoff)') && !/同时涉及 handoff/.test(out), out);
+  assert.ok(out.includes('任务 OPS_UI-4 为 REVIEW'), out);
+  // 已登记的纯字母任务 ID 也要识别混合提交
+  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| infra | x | TODO | 无 | x | | |' + String.fromCharCode(10) + '| upgrade | x | TODO | 无 | x | | |' + String.fromCharCode(10));
+  g(['commit', '-qam', 'feat(infra,upgrade): two tracked tasks']);
+  out = kit(['doctor', 'reg']).stdout;
+  assert.ok(out.includes('同时涉及 infra、upgrade'), out);
+  // 清理提示不把分支名拼进可复制命令
+  g(['branch', 'task/review(1)']);
+  out = kit(['doctor', 'reg']).stdout;
+  assert.ok(out.includes('task/review(1)') && !out.includes('git branch -d task/review(1)'), out);
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });
