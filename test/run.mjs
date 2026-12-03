@@ -311,6 +311,14 @@ test('--no-worktree 回归：不覆盖被忽略的本地文件、选项校验', 
     assert.equal(spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: wt307 }).status, 0, 'worktree 的 HEAD 必须有效');
     assert.ok((r.stderr + r.stdout).includes('worktree 已建成'), r.stderr + r.stdout);
     fs.rmSync(hook);
+    // 分支已被另一 worktree 检出：再用 --dir 指向别的目录，必须报占用路径，不能说“已建成”，且不创建目录、不删分支
+    const other = path.join(path.dirname(d), path.basename(d) + '-other');
+    r = kit(['task', 'new', 'T307', '--dir', other], d);
+    assert.notEqual(r.status, 0);
+    assert.ok(!(r.stderr + r.stdout).includes('worktree 已建成'), r.stderr + r.stdout);
+    assert.ok((r.stderr + r.stdout).includes('已被另一个 worktree 检出'), r.stderr + r.stdout);
+    assert.ok(!fs.existsSync(other), '没建成的目录不应存在');
+    assert.equal(g(['show-ref', '--verify', '--quiet', 'refs/heads/task/T307']).status, 0, '分支仍在');
     g(['worktree', 'remove', '--force', wt307]);
   }
   if (fs.existsSync(hook)) fs.rmSync(hook);

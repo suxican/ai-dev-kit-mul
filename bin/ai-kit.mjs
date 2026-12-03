@@ -396,8 +396,15 @@ function cmdTask(pos, opt) {
       if (!noWorktree) {
         // git 返回非零不等于 worktree 没建成（post-checkout 钩子失败时 worktree 已登记并检出了这个分支）。
         // 分支已被某个 worktree 检出就绝不能删，否则 worktree 会停在已删除的分支上；没被检出才撤掉刚建的分支，并按旧值删除。
-        const checkedOut = git(['worktree', 'list', '--porcelain'], root).out.split(/\r?\n/).some((l) => l.trim() === `branch refs/heads/${branch}`);
-        if (checkedOut) die(`git 返回了错误，但 worktree 已建成并检出了 ${branch}（常见原因是 post-checkout 钩子失败）。目录：${wt}。请到该目录运行 git status 检查，任务可以继续；不想要时用 ai-kit task remove 移除。\n${r.err}`);
+        // 找出占用这个分支的 worktree 的注册目录，和本次请求的目录比较：一致才说明是本次建成的
+        const norm = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+        let holder = null, cur = null;
+        for (const l of git(['worktree', 'list', '--porcelain'], root).out.split(/\r?\n/)) {
+          if (l.startsWith('worktree ')) cur = l.slice(9).trim();
+          else if (l.trim() === `branch refs/heads/${branch}`) holder = cur;
+        }
+        if (holder && norm(holder) !== norm(wt)) die(`分支 ${branch} 已被另一个 worktree 检出：${holder}。本次请求的目录 ${wt} 没有创建。\n${r.err}`); // 保留已检出的分支
+        if (holder) die(`git 返回了错误，但 worktree 已建成并检出了 ${branch}（常见原因是 post-checkout 钩子失败）。目录：${wt}。请到该目录运行 git status 检查，任务可以继续；不想要时用 ai-kit task remove 移除。\n${r.err}`);
         if (!exists) git(['update-ref', '-d', `refs/heads/${branch}`, startSha.out], root); // 刚建的分支，worktree 没建成就撤掉，免得留下半成品
         die(r.err);
       }
