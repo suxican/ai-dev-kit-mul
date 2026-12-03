@@ -230,5 +230,53 @@ test('task new --no-worktree：只建分支并切换，不建目录', () => {
   assert.ok((r.stderr + r.stdout).includes('--no-worktree'), r.stderr + r.stdout);
 });
 
+test('--no-worktree 回归：不覆盖被忽略的本地文件、选项校验', () => {
+  const d = path.join(tmp, 'nowt2');
+  assert.equal(kit(['init', 'nowt2']).status, 0);
+  const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
+  g(['add', '-A']); g(['commit', '-qm', 'init']); g(['branch', '-M', 'main']);
+  const branch = () => g(['branch', '--show-current']).stdout.trim();
+  const branches = () => g(['branch', '--format=%(refname:short)']).stdout.trim();
+
+  // 目标分支跟踪了 local-data.txt，而 main 上它被忽略且有不同的本地内容
+  g(['switch', '-qc', 'fixture-base']);
+  fs.writeFileSync(path.join(d, 'local-data.txt'), 'from-branch');
+  g(['add', '-f', 'local-data.txt']); g(['commit', '-qm', 'track local-data']);
+  g(['switch', '-q', 'main']);
+  fs.appendFileSync(path.join(d, '.gitignore'), 'local-data.txt' + String.fromCharCode(10));
+  g(['add', '-A']); g(['commit', '-qm', 'ignore local-data']);
+  fs.writeFileSync(path.join(d, 'local-data.txt'), 'my-local-content');
+  const before = branches();
+
+  let r = kit(['task', 'new', 'T301', '--no-worktree', '--base', 'fixture-base'], d);
+  assert.notEqual(r.status, 0, '会覆盖被忽略文件时应拒绝');
+  assert.equal(read(d, 'local-data.txt'), 'my-local-content', '本地内容不能被覆盖');
+  assert.equal(branch(), 'main');
+  assert.equal(branches(), before, '失败后不应多出分支');
+
+  // 已有分支同样不能覆盖
+  g(['branch', 'task/T302', 'fixture-base']);
+  r = kit(['task', 'new', 'T302', '--no-worktree'], d);
+  assert.notEqual(r.status, 0);
+  assert.equal(read(d, 'local-data.txt'), 'my-local-content');
+  assert.equal(branch(), 'main');
+
+  // 选项校验：list 不接受 --no-worktree；--dir 空值或缺值报错而不是抛异常；按“出现与否”判断互斥
+  r = kit(['task', 'list', '--no-worktree'], d);
+  assert.notEqual(r.status, 0);
+  r = kit(['task', 'new', 'T303', '--no-worktree', '--dir='], d);
+  assert.notEqual(r.status, 0);
+  r = kit(['task', 'new', 'T303', '--no-worktree', '--dir='], d);
+  assert.notEqual(r.status, 0, '空的 --dir 也算与 --no-worktree 同用或缺值');
+  assert.equal(branch(), 'main');
+  assert.ok(!branches().includes('task/T303'), '校验失败不应建分支');
+  r = kit(['task', 'new', 'T304', '--dir'], d);
+  assert.notEqual(r.status, 0);
+  assert.ok(!(r.stderr + r.stdout).includes('TypeError'), '缺值应给出明确报错而不是抛异常：' + r.stderr);
+  r = kit(['task', 'new', 'T305', '--base'], d);
+  assert.notEqual(r.status, 0);
+  assert.ok(!(r.stderr + r.stdout).includes('TypeError'), r.stderr);
+});
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n全部 ${passed} 项通过`);
