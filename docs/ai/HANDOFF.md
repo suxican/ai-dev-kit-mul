@@ -14,7 +14,7 @@
 
 ## 下一步
 
-1. 让 Codex 第三次审核 T003（目录 D:codespaceai-dev-kit-mul，分支 task/T003，基准 main）。第二轮返修已回应在 `docs/ai/tasks/T003.md`；按剧本最多来回两轮，仍不通过就标 BLOCKED 交用户决定。通过前不合并。
+1. 让 Codex 第三次审核 T003（目录 D:\codespace\ai-dev-kit-mul，分支 task/T003，基准 main）。第二轮返修已回应在 `docs/ai/tasks/T003.md`；按剧本最多来回两轮，仍不通过就标 BLOCKED 交用户决定。通过前不合并。
 2. 通过后用户决定合并；再到 shoot_analysis_can 里 `ai-kit update`，用新流程跑一个真实任务（含 worktree）。
 
 ## 风险与未解决问题
