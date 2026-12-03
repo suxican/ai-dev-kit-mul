@@ -4,20 +4,19 @@
 
 - **更新时间**：2026-12-03
 - **更新者**（工具/模型）：Claude Code / Sonnet 5.5
-- **当前分支**：main
+- **当前分支**：task/T004
 
 ## 进行中的任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| — | 无进行中的任务（T003 已 DONE 并合并到 main） | — | — | main |
+| T004 | task new 增加 --no-worktree（v0.2.1） | REVIEW | Claude Code | task/T004 |
 
 ## 下一步
 
-T003 已合并进 `main`，`task/T003` 已删除；本地只剩 `main`，尚未推送远程（需用户授权）。
-
-1. 到 shoot_analysis_can 里 `ai-kit update`（v0.2.0），用新流程跑一个真实任务，含 `ai-kit task new` 的 worktree 与 Codex 审核，走完规划 → 执行 → 审核 → 合并 → 清理。指派时带上目录、分支和基准。
-2. v0.2 剩余：T001 Windows 实测（`npm link`、worktree）、T002 Backlog.md 联调；规划者确认 T003 对 T001 的依赖记录。
+1. 让 Codex 审核 T004（目录 D:\codespace\ai-dev-kit-mul，分支 task/T004，基准 main）。通过前不合并；合并由用户决定。
+2. shoot_analysis_can 的 T003 正由 Codex 在 worktree 里执行；之后用 Claude Code 审核，验证 worktree 流程完整走通。
+3. v0.2 剩余：T001 Windows 实测（`npm link`、worktree）、T002 Backlog.md 联调；规划者确认 T003 对 T001 的依赖记录。
 
 ## 风险与未解决问题
 

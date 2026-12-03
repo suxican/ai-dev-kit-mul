@@ -1,5 +1,10 @@
 # 更新日志
 
+## 0.2.1 — 2026-12-03
+
+- `ai-kit task new <ID> --no-worktree`：不建 worktree，只建 `task/<ID>` 分支并在当前目录切过去（任务串行、项目文件很大时用）。已跟踪文件有未提交修改时拒绝；分支已存在则直接切换；不能和 `--dir` 同用；`task remove` 找不到目录时说明原因
+- AGENTS.md 协议区块、README、workflow 补充何时用 worktree、何时不用
+
 ## 0.2.0 — 2026-12-02
 
 来自首个真实项目（Claude 执行 → Codex 审核）的试用反馈。

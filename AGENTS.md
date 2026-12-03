@@ -42,7 +42,7 @@
 
 ### 4. Git 规则
 
-- 每个任务一个分支 `task/<ID>`；并行开发时每个任务一个 worktree（`ai-kit task new <ID>`）。
+- 每个任务一个分支 `task/<ID>`；并行开发时每个任务一个 worktree（`ai-kit task new <ID>`）；任务串行、项目文件很大时用 `ai-kit task new <ID> --no-worktree`，只建分支并在当前目录切过去。
 - 提交信息格式：`<type>(<ID>): <描述> [agent:<工具名>]`，例如 `feat(T003): 新增用户列表接口 [agent:codex]`。
 - 未经用户在当前会话明确授权，禁止：force push、删除分支、`reset --hard`、推送远程、合并到主分支、部署。
 - 不改与当前任务无关的文件，不覆盖别人未提交的修改。

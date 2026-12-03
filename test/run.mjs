@@ -179,5 +179,56 @@ test('回归：派单基准、多 ID scope、非标准任务编号、清理提�
   assert.ok(out.includes('task/review(1)') && !out.includes('git branch -d task/review(1)'), out);
 });
 
+test('task new --no-worktree：只建分支并切换，不建目录', () => {
+  const d = path.join(tmp, 'nowt');
+  assert.equal(kit(['init', 'nowt']).status, 0);
+  const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
+  g(['add', '-A']); g(['commit', '-qm', 'init']); g(['branch', '-M', 'main']);
+  const branch = () => g(['branch', '--show-current']).stdout.trim();
+
+  let r = kit(['task', 'new', 'T201', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branch(), 'task/T201');
+  assert.ok(!exists(tmp, 'nowt-T201'), '不应创建 worktree 目录');
+  assert.ok(r.stdout.includes('没有创建 worktree') && r.stdout.includes('分支 task/T201'), r.stdout);
+  assert.ok(r.stdout.includes('即创建时的 main'), r.stdout);
+  assert.equal(g(['worktree', 'list']).stdout.trim().split('\n').length, 1, 'worktree 列表里只有主目录');
+
+  // 选项写在 ID 前面也行
+  g(['switch', '-q', 'main']);
+  r = kit(['task', 'new', '--no-worktree', 'T202'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branch(), 'task/T202');
+
+  // 分支已存在：直接切过去；已经在该分支：不报错
+  g(['switch', '-q', 'main']);
+  r = kit(['task', 'new', 'T201', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branch(), 'task/T201');
+  assert.ok(r.stdout.includes('基准以任务记录为准'), r.stdout);
+  assert.equal(kit(['task', 'new', 'T201', '--no-worktree'], d).status, 0, '重复执行应幂等');
+
+  // 已跟踪文件有未提交修改：拒绝，不建分支、不切换
+  g(['switch', '-q', 'main']);
+  fs.appendFileSync(path.join(d, 'AGENTS.md'), 'x');
+  r = kit(['task', 'new', 'T203', '--no-worktree'], d);
+  assert.notEqual(r.status, 0, '工作区不干净应拒绝');
+  assert.ok(r.stderr.includes('未提交'), r.stderr + r.stdout);
+  assert.equal(branch(), 'main');
+  assert.equal(g(['branch', '--list', 'task/T203']).stdout.trim(), '');
+  g(['checkout', '--', 'AGENTS.md']);
+
+  // 未跟踪文件不算脏（比如 .claude/）
+  fs.writeFileSync(path.join(d, 'untracked.txt'), 'x');
+  assert.equal(kit(['task', 'new', 'T204', '--no-worktree'], d).status, 0);
+  g(['switch', '-q', 'main']);
+
+  // 不能和 --dir 同用；remove 没有目录时给出说明
+  assert.notEqual(kit(['task', 'new', 'T205', '--no-worktree', '--dir', path.join(tmp, 'x')], d).status, 0);
+  r = kit(['task', 'remove', 'T201'], d);
+  assert.notEqual(r.status, 0);
+  assert.ok((r.stderr + r.stdout).includes('--no-worktree'), r.stderr + r.stdout);
+});
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n全部 ${passed} 项通过`);

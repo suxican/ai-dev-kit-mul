@@ -199,6 +199,9 @@ function repoRoot(dir) {
 }
 
 function cmdTask(pos, opt) {
+  const noWorktree = opt['no-worktree'] !== undefined;
+  // `task new --no-worktree T004` 时，parseArgs 会把 T004 当成选项的值，这里还原
+  if (typeof opt['no-worktree'] === 'string' && pos.length < 2) pos.push(opt['no-worktree']);
   const [sub, id] = pos;
   const root = repoRoot(process.cwd());
   const name = path.basename(root);
@@ -212,29 +215,45 @@ function cmdTask(pos, opt) {
   const wt = path.resolve(opt.dir || path.join(root, '..', `${name}-${id}`));
   const branch = `task/${id}`;
 
+  if (noWorktree && sub !== 'new') die('--no-worktree 只用于 task new');
+  if (noWorktree && opt.dir) die('--no-worktree 不创建目录，不能同时用 --dir');
+
   if (sub === 'new') {
     if (git(['rev-parse', '--verify', 'HEAD'], root).code !== 0) die('仓库还没有任何提交，请先提交一次');
-    if (fs.existsSync(wt)) die(`${wt} 已存在`);
+    if (!noWorktree && fs.existsSync(wt)) die(`${wt} 已存在`);
     const exists = git(['rev-parse', '--verify', branch], root).code === 0;
     // 新分支的实际起点：--base，否则是当前所在分支（游离 HEAD 时是 HEAD）。已有分支的起点未知。
     // 基准固定成提交号：HEAD、HEAD~1 这类相对引用在任务 worktree 里会重新解析，审核范围就错了。
     const startRef = opt.base || git(['branch', '--show-current'], root).out || 'HEAD';
     const startSha = exists ? null : git(['rev-parse', '--verify', `${startRef}^{commit}`], root);
     if (startSha && startSha.code !== 0) die(`无法解析基准 ${startRef}：${startSha.err}`);
-    const args = exists ? ['worktree', 'add', wt, branch] : ['worktree', 'add', '-b', branch, wt, startSha.out];
-    const r = git(args, root);
+    const dirty = noWorktree ? git(['status', '--porcelain', '--untracked-files=no'], root).out : '';
+    if (dirty) die('工作区有未提交的修改，切换分支会把它们带进任务分支。请先提交或暂存，再重试。');
+    const here = noWorktree ? git(['branch', '--show-current'], root).out : '';
+    const args = noWorktree
+      ? (exists ? ['switch', branch] : ['switch', '-c', branch, startSha.out])
+      : (exists ? ['worktree', 'add', wt, branch] : ['worktree', 'add', '-b', branch, wt, startSha.out]);
+    const r = here === branch ? { code: 0 } : git(args, root);
     if (r.code !== 0) die(r.err);
-    log(c.ok(`✔ 任务 ${id} 的工作区已就绪`));
-    log(`  目录：${wt}`);
+    if (noWorktree) {
+      log(c.ok(`✔ 任务 ${id} 已切换到分支 ${branch}`) + c.dim(here === branch ? '（本来就在这个分支）' : ''));
+      log(`  目录：${root}（没有创建 worktree）`);
+    } else {
+      log(c.ok(`✔ 任务 ${id} 的工作区已就绪`));
+      log(`  目录：${wt}`);
+    }
     log(`  分支：${branch}${exists ? '（已存在，直接检出）' : ''}`);
+    const where = noWorktree ? root : wt;
     log('\n用要分配的 AI 工具打开这个目录，然后说：');
-    log(`  执行：「读 AGENTS.md，按执行剧本做任务 ${id}（目录 ${wt}，分支 ${branch}）」`);
+    log(`  执行：「读 AGENTS.md，按执行剧本做任务 ${id}（目录 ${where}，分支 ${branch}）」`);
     log(exists
-      ? `  审核：「读 AGENTS.md，按审核剧本审核任务 ${id}（目录 ${wt}，分支 ${branch}，基准以任务记录为准）」`
-      : `  审核：「读 AGENTS.md，按审核剧本审核任务 ${id}（目录 ${wt}，分支 ${branch}，基准 ${startSha.out.slice(0, 12)}，即创建时的 ${startRef}）」`);
+      ? `  审核：「读 AGENTS.md，按审核剧本审核任务 ${id}（目录 ${where}，分支 ${branch}，基准以任务记录为准）」`
+      : `  审核：「读 AGENTS.md，按审核剧本审核任务 ${id}（目录 ${where}，分支 ${branch}，基准 ${startSha.out.slice(0, 12)}，即创建时的 ${startRef}）」`);
     if (exists) log(c.dim('  该分支已存在，创建它时的起点无法确定：请在任务记录里写明基准，或让审核者向你确认。'));
-    log(c.dim('提示：worktree 之间不会同步未提交的文件，任务记录和 HANDOFF 也要提交后才能被其他工作区看到。'));
+    if (noWorktree) log(c.dim(`提示：这个目录现在停在 ${branch}，同一时间只能做这一个任务；做完提交后用 git switch 切回主分支。`));
+    else log(c.dim('提示：worktree 之间不会同步未提交的文件，任务记录和 HANDOFF 也要提交后才能被其他工作区看到。'));
   } else if (sub === 'remove') {
+    if (!fs.existsSync(wt)) die(`没有找到 ${wt}。如果任务是用 --no-worktree 建的，没有目录可移除；合并后用 git branch -d ${branch} 删除分支即可`);
     const r = git(['worktree', 'remove', wt], root);
     if (r.code !== 0) die(r.err + '\n（有未提交修改时 git 会拒绝删除，请先处理）');
     log(c.ok(`✔ 已移除 ${wt}`) + c.dim(`（分支 ${branch} 保留，合并后可用 git branch -d ${branch} 删除）`));
@@ -359,8 +378,9 @@ function help() {
         把协作协议装进项目（默认当前目录；目录不存在会新建并 git init）
   ai-kit update [目录] [--tasks markdown|backlog] [--gemini]
         升级到当前 kit 版本：只替换 kit 管理的区块和剧本，不动项目自己的内容
-  ai-kit task new <ID> [--base 分支] [--dir 路径]
+  ai-kit task new <ID> [--base 分支] [--dir 路径] [--no-worktree]
         为任务创建独立 worktree（默认 ../<项目名>-<ID>，分支 task/<ID>）
+        --no-worktree：不建目录，只建分支并在当前目录切过去（任务串行、项目文件很大时用；工作区要干净）
   ai-kit task list | ai-kit task remove <ID>
   ai-kit doctor [目录]
         检查项目文件、Git 状态和已安装的 AI 工具
