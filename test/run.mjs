@@ -83,6 +83,7 @@ test('task new / list / remove', () => {
   const wt = path.join(tmp, 'app-T001');
   assert.ok(exists(wt, 'AGENTS.md'));
   assert.equal(git(['branch', '--show-current'], wt).stdout.trim(), 'task/T001');
+  assert.ok(r.stdout.includes('分支 task/T001'), r.stdout);
   assert.ok(kit(['task', 'list'], d).stdout.includes('app-T001'));
   assert.notEqual(kit(['task', 'new', 'T001'], d).status, 0, '重复创建应失败');
   assert.notEqual(kit(['task', 'new', '../evil'], d).status, 0, '非法 ID 应被拒绝');

@@ -14,7 +14,7 @@
 
 ## 下一步
 
-1. 审核 T003（`git diff main...task/T003`），通过后由用户决定是否合并到 main。
+1. 在 `D:codespaceai-dev-kit-mul`（不是别的项目）里让 Codex 审核 T003（目录 D:codespaceai-dev-kit-mul，分支 task/T003，基准 main），审核通过前不合并；审核 T003（`git diff main...task/T003`），通过后由用户决定是否合并到 main。
 2. 让 Codex 在 shoot_analysis_can 里 `ai-kit update` 到 v0.2.0 并跑 `ai-kit doctor`，确认警告对真实项目有用。
 3. T001（Windows 实测）：本次 `npm test` 已在 Windows 通过，仍需实测 `npm link` 与 task worktree。
 

@@ -222,7 +222,9 @@ function cmdTask(pos, opt) {
     log(c.ok(`✔ 任务 ${id} 的工作区已就绪`));
     log(`  目录：${wt}`);
     log(`  分支：${branch}${exists ? '（已存在，直接检出）' : ''}`);
-    log(`\n用要分配的 AI 工具打开这个目录，然后说：「读 AGENTS.md，执行任务 ${id}」。`);
+    log('\n用要分配的 AI 工具打开这个目录，然后说：');
+    log(`  执行：「读 AGENTS.md，按执行剧本做任务 ${id}（目录 ${wt}，分支 ${branch}）」`);
+    log(`  审核：「读 AGENTS.md，按审核剧本审核任务 ${id}（目录 ${wt}，分支 ${branch}，基准 ${opt.base || '主分支'}）」`);
     log(c.dim('提示：worktree 之间不会同步未提交的文件，任务记录和 HANDOFF 也要提交后才能被其他工作区看到。'));
   } else if (sub === 'remove') {
     const r = git(['worktree', 'remove', wt], root);
