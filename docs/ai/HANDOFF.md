@@ -14,13 +14,13 @@
 
 ## 下一步
 
-1. 让 Codex 复审 T005（目录 D:codespaceai-dev-kit-mul，分支 task/T005，基准 40b18b10d24f）。第五轮只修了第四轮复审的 worktree 钩子回滚 P0，见 `docs/ai/tasks/T005.md` 的「第五轮返修记录」。用户要求不再反复扩大加固；若复审通过则由用户决定合并。
+1. 让 Codex 复审 T005（目录 D:\codespace\ai-dev-kit-mul，分支 task/T005，基准 40b18b10d24f）。第五轮只修了第四轮复审的 worktree 钩子回滚 P0，见 `docs/ai/tasks/T005.md` 的「第五轮返修记录」。用户要求不再反复扩大加固；若复审通过则由用户决定合并。
 2. shoot_analysis_can 的 T003 正由 Codex 在 worktree 里执行；之后用 Claude Code 审核。
 3. v0.2 剩余：T001 Windows 实测、T002 Backlog.md 联调；规划者确认 T003 对 T001 的依赖记录。
 
 ## 风险与未解决问题
 
-- Windows 上 14 项测试及 `shoot_analysis_can` 隔离验证通过。完整引用和提交 SHA 的原问题已修复。沙箱外独立复现确认 `post-checkout` 钩子失败会使新 worktree 留在已删除的分支上，详见 `docs/ai/tasks/T005.md` 的「第四轮复审」。
+- Windows 上 14 项测试及 `shoot_analysis_can` 隔离验证通过。完整引用和提交 SHA 的原问题已修复。第四轮复审发现的 `post-checkout` 钩子失败回滚问题已在第五轮修复（见 `docs/ai/tasks/T005.md`），待复审确认。仅在 Windows 验证，macOS/Linux 未测。
 - 实际安装后的 `npm link` 使用仍属 T001。T003 总表与详情的依赖记录不一致，需规划者确认 T001 是否阻塞 T003。
 - Backlog.md 模式未与真实的 `backlog init` 联调。
 
