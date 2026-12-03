@@ -345,7 +345,13 @@ function cmdTask(pos, opt) {
   }
   // 新分支的实际起点：--base，否则是当前所在分支（游离 HEAD 时是 HEAD）。已有分支的起点未知。
   // 基准固定成提交号：HEAD、HEAD~1 这类相对引用在任务 worktree 里会重新解析，审核范围就错了。
-  const resolveRef = (ref) => git(['rev-parse', '--verify', `${ref}^{commit}`], root);
+  // 短名同时是本地分支和标签时（如标签 main + 分支 main），git 默认解析成标签，会从错误的提交切出，
+  // 还会漏掉分支上已登记的编号。所以存在同名本地分支就用完整引用 refs/heads/<名字>；
+  // 完整引用、提交号、HEAD~1 这类表达式照旧原样解析。
+  const resolveRef = (ref) => {
+    const isBranch = ref !== 'HEAD' && git(['show-ref', '--verify', '--quiet', `refs/heads/${ref}`], root).code === 0;
+    return git(['rev-parse', '--verify', `${isBranch ? `refs/heads/${ref}` : ref}^{commit}`], root);
+  };
   const startRef = opt.base || git(['branch', '--show-current'], root).out || 'HEAD'; // 只用于显示
   const startSpec = opt.base || 'HEAD'; // 真正解析的引用：默认直接用 HEAD，同名标签不会替换当前分支
   let startSha = null;

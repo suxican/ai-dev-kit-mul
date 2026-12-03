@@ -518,6 +518,34 @@ test('task new 自动编号的第二轮边界：默认起点、大表、大小�
   assert.ok((r.stderr + r.stdout).includes('名为 task 的分支'), r.stderr + r.stdout);
   assert.equal(branch(), 'main');
 
+  // 6. 显式 --base 的短名同时是标签和分支：分支优先（旧实现会用旧标签的提交，还会重用分支上登记的 T001）
+  ({ d, g, branch } = mk('r2g'));
+  g(['tag', 'main']); // 标签 main 指向 init 提交
+  g(['branch', 'old']);
+  const initSha = g(['rev-parse', 'HEAD']).stdout.trim();
+  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| T001 | x | DONE | 无 | x | | |' + NL);
+  fs.writeFileSync(path.join(d, 'docs/ai/tasks/T001.md'), '# T001');
+  g(['add', '-A']); g(['commit', '-qm', 'docs(T001): record']);
+  const mainTip = g(['rev-parse', 'refs/heads/main']).stdout.trim();
+  assert.notEqual(mainTip, initSha);
+  g(['switch', '-q', 'old']);
+  r = kit(['task', 'new', '--no-worktree', '--base', 'main'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T002'), '不能重用 main 分支上登记的 T001：' + r.stdout);
+  assert.equal(g(['rev-parse', 'task/T002']).stdout.trim(), mainTip, '新分支要从 main 分支（不是同名标签）切出');
+  g(['switch', '-q', 'old']);
+  r = kit(['task', 'new', '--base', 'main'], d); // worktree 模式
+  assert.ok(r.stdout.includes('任务 ID：T003'), r.stdout);
+  assert.equal(g(['rev-parse', 'task/T003']).stdout.trim(), mainTip);
+  // 用完整引用、提交号、表达式时照旧：完整引用等同分支；提交号和 HEAD~N 不被当成分支名
+  r = kit(['task', 'new', '--base', 'refs/heads/main'], d);
+  assert.equal(g(['rev-parse', 'task/T004']).stdout.trim(), mainTip);
+  r = kit(['task', 'new', '--base', initSha], d);
+  assert.equal(g(['rev-parse', 'task/T005']).stdout.trim(), initSha, '提交号照常使用');
+  r = kit(['task', 'new', '--base', 'refs/tags/main'], d);
+  assert.equal(g(['rev-parse', 'task/T006']).stdout.trim(), initSha, '明确写标签引用时就用标签');
+  for (const id of ['T003', 'T004', 'T005', 'T006']) kit(['task', 'remove', id], d);
+
   // 5. 扫描目标是普通文件而不是目录：不能抛 ENOTDIR 栈，照常编号
   ({ d, g, branch } = mk('r2f'));
   fs.mkdirSync(path.join(d, 'backlog'));
