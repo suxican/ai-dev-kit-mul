@@ -394,7 +394,11 @@ function cmdTask(pos, opt) {
     const r = here === branch ? { code: 0 } : git(args, root);
     if (r.code !== 0) {
       if (!noWorktree) {
-        if (!exists) git(['update-ref', '-d', `refs/heads/${branch}`], root); // 刚建的分支，worktree 没建成就撤掉，免得留下半成品
+        // git 返回非零不等于 worktree 没建成（post-checkout 钩子失败时 worktree 已登记并检出了这个分支）。
+        // 分支已被某个 worktree 检出就绝不能删，否则 worktree 会停在已删除的分支上；没被检出才撤掉刚建的分支，并按旧值删除。
+        const checkedOut = git(['worktree', 'list', '--porcelain'], root).out.split(/\r?\n/).some((l) => l.trim() === `branch refs/heads/${branch}`);
+        if (checkedOut) die(`git 返回了错误，但 worktree 已建成并检出了 ${branch}（常见原因是 post-checkout 钩子失败）。目录：${wt}。请到该目录运行 git status 检查，任务可以继续；不想要时用 ai-kit task remove 移除。\n${r.err}`);
+        if (!exists) git(['update-ref', '-d', `refs/heads/${branch}`, startSha.out], root); // 刚建的分支，worktree 没建成就撤掉，免得留下半成品
         die(r.err);
       }
       // git 返回非零不等于没动：post-checkout 钩子失败时分支已切过去；更新 HEAD 失败时分支没变，但文件和暂存区可能已经改了。

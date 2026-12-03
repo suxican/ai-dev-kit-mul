@@ -296,7 +296,24 @@ test('--no-worktree 回归：不覆盖被忽略的本地文件、选项校验', 
     g(['switch', '-q', 'main']);
     g(['branch', '-D', 'hook-probe']);
   }
-  fs.rmSync(hook);
+  // worktree 模式的钩子失败：worktree 已登记并检出分支，不能把分支删掉，HEAD 必须仍然有效
+  fs.writeFileSync(hook, '#!/bin/sh' + String.fromCharCode(10) + 'exit 42' + String.fromCharCode(10));
+  fs.chmodSync(hook, 0o755);
+  const probe2 = g(['switch', '-qc', 'hook-probe2']);
+  g(['switch', '-q', 'main']);
+  g(['branch', '-D', 'hook-probe2']);
+  if (probe2.status !== 0) {
+    r = kit(['task', 'new', 'T307'], d);
+    assert.notEqual(r.status, 0, '钩子失败时应返回非零');
+    assert.equal(g(['show-ref', '--verify', '--quiet', 'refs/heads/task/T307']).status, 0, '分支不能被删');
+    const wt307 = path.resolve(d, '..', path.basename(d) + '-T307');
+    assert.ok(g(['worktree', 'list', '--porcelain']).stdout.includes('branch refs/heads/task/T307'), 'worktree 仍已登记');
+    assert.equal(spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: wt307 }).status, 0, 'worktree 的 HEAD 必须有效');
+    assert.ok((r.stderr + r.stdout).includes('worktree 已建成'), r.stderr + r.stdout);
+    fs.rmSync(hook);
+    g(['worktree', 'remove', '--force', wt307]);
+  }
+  if (fs.existsSync(hook)) fs.rmSync(hook);
 
   // 更新 HEAD 失败（另一个 git 进程持有 HEAD.lock）：分支没变，但文件和暂存区可能已被改成目标分支的内容。
   // 提示不能保证“没改动”，要让用户去看 git status。
