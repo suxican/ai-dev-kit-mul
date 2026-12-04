@@ -3,20 +3,20 @@
 > 每次会话结束时**覆盖写**本文件，只保留最新状态。历史看 git log 和任务记录。
 
 - **更新时间**：2026-12-04
-- **更新者**（工具/模型）：Codex
-- **当前分支**：task/T001
+- **更新者**（工具/模型）：Claude Code / Sonnet 5.5
+- **当前分支**：main
 
 ## 当前任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T001 | Windows 实测 ai-kit 全部命令（v0.2.4） | DONE（待合并） | Claude Code | task/T001 |
+| T001 | Windows 实测 ai-kit 全部命令（v0.2.4） | DONE，已合并到 main（2872a60） | Claude Code | task/T001（待删除） |
 
 ## 下一步
 
-1. T001 已通过第三轮审核。实现、返修（最新 `9231a1e`）及审核记录都在 `task/T001`，基准为 `c3919a9`。待用户决定是否合并到 `main` 及是否推送，审核详情见 `docs/ai/tasks/T001.md`。
+1. T001（v0.2.4）已合并到本地 `main`，尚未推送；`task/T001` 分支待用户授权后删除。之后可在 shoot_analysis_can 升级到 v0.2.4（只有未知命令退出码变化，无剧本变化）。
 2. shoot_analysis_can：T003（Antigravity 修订后在第二轮复审）、T005（Antigravity 执行中）由那边的会话处理。
-3. v0.2 剩余：T002 Backlog.md 联调。
+3. v0.2 剩余：T002 Backlog.md 与真实 `backlog init` 联调（需要安装 Backlog.md）。
 
 ## 风险与未解决问题
 
