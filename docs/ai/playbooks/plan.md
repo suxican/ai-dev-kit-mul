@@ -28,7 +28,7 @@
    - **`--no-worktree`**（不想复制目录时用 `ai-kit task new --no-worktree`）：当前目录直接切到新分支。已跟踪文件相对 HEAD 有未提交改动时（`git add` 过的也算）它会拒绝切换，也不会建分支：先提交，或 `git stash push`（任务做完用 `git stash pop` 取回），或者改用默认的 worktree 模式。未跟踪的新文件不受影响。
 2. 在任务目录里，于 `docs/ai/TASKS.md` 登记这个 ID（状态 TODO），新建 `docs/ai/tasks/<ID>.md`（模板 `T000-template.md`），写目标、允许修改的范围、可验证的验收标准，并按 `handoff.md` 提交到 `task/<ID>` 分支。
 3. **明确告诉用户**：任务 ID、分支、目录。
-4. 等用户确认后设为 READY，再交给执行的工具。给执行者的提示词：
+4. 等用户确认后设为 READY，再交给执行的工具。**READY 要在任务目录里改并提交到 `task/<ID>`**（Markdown 模式改 `TASKS.md` 和详情，Backlog.md 模式改任务卡状态）：任务目录读的是自己工作区里的文件，只在主目录改状态，任务目录里仍是 TODO。给执行者的提示词：
    「读 AGENTS.md，按执行剧本做任务 <ID>（目录 <任务目录>，分支 task/<ID>）」。
 
 用 Backlog.md 的项目（`backlog/` 目录存在）：**不要先用 ai-kit 取号**，Backlog.md 有自己的编号器和前缀配置，两边可能不一致。顺序是：先用 backlog 工具创建任务卡，记下它的 ID（如 `task-7`、`OPS-7`），并提交这张卡；再运行 `ai-kit task new <这个ID>`（需要时加 `--no-worktree`）。新分支从当前提交切出，所以会带着这张卡，任务目录里能读到。
