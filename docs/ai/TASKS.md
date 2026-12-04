@@ -10,4 +10,4 @@
 | T003 | 在真实项目试用并修订剧本 | DONE | T001 | 多个工具轮流 | Claude Code | Codex |
 | T004 | `ai-kit task new --no-worktree` | DONE | — | Claude Code | Claude Code | Codex |
 | T005 | `ai-kit task new` 自动编号 | DONE | — | Claude Code | Claude Code | Codex |
-| T006 | 规划剧本和 workflow 补充「一句话创建任务」（v0.2.3） | IN_PROGRESS | — | Claude Code | Claude Code | Codex |
+| T006 | 规划剧本和 workflow 补充「一句话创建任务」（v0.2.3） | REVIEW | — | Claude Code | Claude Code | Codex |

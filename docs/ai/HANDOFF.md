@@ -4,19 +4,19 @@
 
 - **更新时间**：2026-12-03
 - **更新者**（工具/模型）：Claude Code / Sonnet 5.5
-- **当前分支**：main
+- **当前分支**：task/T006
 
 ## 当前任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T005 | task new 自动编号（v0.2.2） | DONE，已合并到 main（50c999b） | Claude Code | task/T005（已删除） |
+| T006 | 规划剧本和 workflow 补充「一句话创建任务」（v0.2.3） | REVIEW | Claude Code | task/T006 |
 
 ## 下一步
 
-1. T005 已合并到 `main`（本地，未推送）。`task/T005` 分支已删除。下一步可在 shoot_analysis_can 升级到 v0.2.2 并试 `ai-kit task new`（不写 ID）。
-2. shoot_analysis_can 的 T003 正由 Codex 在 worktree 里执行；之后用 Claude Code 审核。
-3. v0.2 剩余：T001 Windows 实测、T002 Backlog.md 联调；规划者确认 T003 对 T001 的依赖记录。
+1. 让 Codex 审核 T006（目录 D:\codespace\ai-dev-kit-mul，分支 task/T006，基准 6fbcd62）。审核通过、用户同意后合并到 main；main 已推送到 origin 的 6fbcd62，T006 之后需要用户授权再推送。
+2. shoot_analysis_can 已升级到 v0.2.2 并走完 T004；它的 T003（Codex 执行）仍是 READY，worktree `shoot_analysis_can-T003` 还在；T002 仍是 REVIEW。
+3. v0.2 剩余：T001 Windows 实测、T002 Backlog.md 联调。
 
 ## 风险与未解决问题
 
