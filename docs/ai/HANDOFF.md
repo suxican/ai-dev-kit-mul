@@ -3,18 +3,18 @@
 > 每次会话结束时**覆盖写**本文件，只保留最新状态。历史看 git log 和任务记录。
 
 - **更新时间**：2026-12-04
-- **更新者**（工具/模型）：Codex / GPT-6
-- **当前分支**：task/T006
+- **更新者**（工具/模型）：Claude Code / Sonnet 5.5
+- **当前分支**：main
 
 ## 当前任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T006 | 规划剧本和 workflow 补充「一句话创建任务」（v0.2.3） | DONE（待决定是否合并） | Claude Code | task/T006 |
+| T006 | 规划剧本和 workflow 补充「一句话创建任务」（v0.2.3） | DONE，已合并到 main（9d1e9d5） | Claude Code | task/T006（待删除） |
 
 ## 下一步
 
-1. T006 复审通过。实现包含第二轮返修 `1e33636`，实现和复审记录都在 `task/T006`。由用户决定是否合并到 `main`，合并基准为 `6fbcd62`。详情见 `docs/ai/tasks/T006.md` 的「第二轮返修复审」。
+1. T006（v0.2.3）已合并到本地 `main`，尚未推送；`task/T006` 分支待用户授权后删除。之后可在 shoot_analysis_can 升级到 v0.2.3。
 2. shoot_analysis_can 已升级到 v0.2.2 并走完 T004；它的 T003（Codex 执行）仍是 READY，worktree `shoot_analysis_can-T003` 还在；T002 仍是 REVIEW。
 3. v0.2 剩余：T001 Windows 实测、T002 Backlog.md 联调。
 
