@@ -3,27 +3,27 @@
 > 每次会话结束时**覆盖写**本文件，只保留最新状态。历史看 git log 和任务记录。
 
 - **更新时间**：2026-12-04
-- **更新者**（工具/模型）：Claude Code / Sonnet 5.5
-- **当前分支**：main
+- **更新者**（工具/模型）：Codex / GPT-6
+- **当前分支**：task/T002
 
 ## 当前任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T001 | Windows 实测 ai-kit 全部命令（v0.2.4） | DONE，已合并到 main（2872a60） | Claude Code | task/T001（已删除） |
+| T002 | Backlog.md 联调（v0.2.5） | DONE，待合并决定 | Claude Code | task/T002 |
 
 ## 下一步
 
-1. T001（v0.2.4）已合并到本地 `main`，尚未推送；`task/T001` 分支已删除。之后可在 shoot_analysis_can 升级到 v0.2.4（只有未知命令退出码变化，无剧本变化）。
+1. T002 已通过 Codex 复审。实现提交 `0e6a339` 与复审记录均在 `task/T002`。待用户决定是否合并到 `main` 和推送。
 2. shoot_analysis_can：T003（Antigravity 修订后在第二轮复审）、T005（Antigravity 执行中）由那边的会话处理。
-3. v0.2 剩余：T002 Backlog.md 与真实 `backlog init` 联调（需要安装 Backlog.md）。
+3. T001 已合并到 `main`。T002 合并后，按 `docs/roadmap.md` 判断是否做 v0.3。
 
 ## 风险与未解决问题
 
 - T001 本轮 `npm test` 15 项通过，PowerShell 5.1 和 7.6.9 正常冒烟均为 25/25。两种 PowerShell 下，目录冲突均返回 1 并保留已有文件，`TEMP` 位于外层仓库时均在 Git 写入前退出。macOS、Linux 未验证。
-- Backlog.md 模式未与真实的 `backlog init` 联调。
+- T002 复审实跑 `npm test`，17 项通过。用真实 Backlog.md 1.57.4 再验了迁移与补零编号、多行列表与默认值检查、四种建分支方式及分支内 READY。多行列表键后带注释时 doctor 会误报，根配置的告警路径在剧本中可以写得更精确，均已记为 P2。Web 界面、macOS 和 Linux 未验证。
 
 ## 需要用户决定
 
-- 是否将 `task/T001` 合并到 `main`，以及合并后是否推送。
+- 是否将 `task/T002` 合并到 `main`，以及是否推送。
 - 是否长期保留两种任务模式，待 T002 联调后再决定，见 `docs/roadmap.md`。

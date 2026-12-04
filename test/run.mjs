@@ -635,5 +635,83 @@ test('task new 不写 ID：Backlog.md 模式用 task-N', () => {
   assert.ok(!r.stdout.includes('还没有任务记录'), 'Backlog 模式的任务记录由 backlog 管，不提示登记总表');
 });
 
+// 真实 backlog init（1.57.4）联调发现：任务前缀可自定义（backlog init --task-prefix ops --zero-padded-ids 3，
+// 卡片是 ops-001 - 标题.md，ID 为 OPS-001），statuses 默认只有 To Do / In Progress / Done。
+test('Backlog.md 联调回归：自定义前缀、补零、空项目起点、statuses 体检', () => {
+  const mkBl = (name, cfgYaml, files) => {
+    const d = path.join(tmp, name);
+    fs.mkdirSync(path.join(d, 'backlog', 'tasks'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'backlog', 'config.yml'), cfgYaml);
+    for (const f of files) fs.writeFileSync(path.join(d, 'backlog', 'tasks', f), 'x');
+    assert.equal(kit(['init', name, '--tasks', 'backlog']).status, 0);
+    const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
+    g(['add', '-A']); g(['commit', '-qm', 'init']);
+    return d;
+  };
+  const std = 'statuses: ["TODO", "READY", "IN_PROGRESS", "REVIEW", "CHANGES_REQUESTED", "BLOCKED", "DONE"]\n';
+  // 1. 已有自定义前缀的卡片：继续用这个前缀（旧实现只认 task-N，会得到 task-1）
+  let d = mkBl('bl1', 'task_prefix: "ops"\nzero_padded_ids: 3\n' + std, ['ops-001 - 卡片.md']);
+  let r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：ops-002'), r.stdout);
+  // 2. 还没有卡片的空项目：用 config.yml 的前缀和补零位数
+  d = mkBl('bl2', 'task_prefix: "ops"\nzero_padded_ids: 3\n' + std, []);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：ops-001'), r.stdout);
+  // 3. 没有 config.yml 时仍是默认的 task-1
+  d = path.join(tmp, 'bl3');
+  assert.equal(kit(['init', 'bl3', '--tasks', 'backlog']).status, 0);
+  git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '-A'], d); git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'i'], d);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：task-1'), r.stdout);
+  // 4. doctor：statuses 还是 Backlog.md 默认值时警告（AI 没法把任务设成 READY / REVIEW），改成协议状态后不再警告
+  d = mkBl('bl4', 'statuses: ["To Do", "In Progress", "Done"]\n', []);
+  r = kit(['doctor', d]);
+  assert.ok((r.stdout + r.stderr).includes('statuses 缺少协议状态'), r.stdout);
+  fs.writeFileSync(path.join(d, 'backlog', 'config.yml'), std + 'default_status: "TODO"\n');
+  r = kit(['doctor', d]);
+  assert.ok(!(r.stdout + r.stderr).includes('statuses 缺少协议状态'), r.stdout);
+  assert.ok(!(r.stdout + r.stderr).includes('default_status'), r.stdout);
+  const warns = (cfg) => { fs.writeFileSync(path.join(d, 'backlog', 'config.yml'), cfg); const o = kit(['doctor', d]); return o.stdout + o.stderr; };
+  // 5. YAML 多行列表也要读出来：默认的三个状态 → 警告；协议状态 → 不警告
+  assert.ok(warns('statuses:\n  - To Do\n  - In Progress\n  - Done\ndefault_status: "TODO"\n').includes('statuses 缺少协议状态'));
+  const multi = 'statuses:\n' + ['TODO', 'READY', 'IN_PROGRESS', 'REVIEW', 'CHANGES_REQUESTED', 'BLOCKED', 'DONE'].map((s) => `  - ${s}\n`).join('');
+  let out = warns(multi + 'default_status: "TODO"\n');
+  assert.ok(!out.includes('statuses') && !out.includes('default_status'), out);
+  // 6. 状态改对了但 default_status 还是 To Do：新卡不会是 TODO，要警告
+  assert.ok(warns(std + 'default_status: "To Do"\n').includes('default_status 是 "To Do"'));
+  assert.ok(warns(std).includes('default_status 是 未设置'));
+  // 7. 读不出 statuses / 找不到 config.yml：明确提示，不能静默通过
+  assert.ok(warns('project_name: "x"\ndefault_status: "TODO"\n').includes('读不出'));
+  fs.rmSync(path.join(d, 'backlog', 'config.yml'));
+  assert.ok(kit(['doctor', d]).stdout.includes('找不到 backlog/config.yml'));
+});
+
+test('Backlog.md 联调回归：从 Markdown 迁移、修改补零后编号以 Backlog 配置为准', () => {
+  // 1. 保留 T001、T002 的 Markdown 历史，切到 ops 前缀 + 三位补零：首卡应是 ops-001（旧实现按记录个数选中 T，得到 T003）
+  let d = path.join(tmp, 'bl5');
+  assert.equal(kit(['init', 'bl5']).status, 0);
+  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| T001 | a | DONE | 无 | x | | |\n| T002 | b | DONE | 无 | x | | |\n');
+  fs.writeFileSync(path.join(d, 'docs/ai/tasks/T001.md'), '# T001');
+  fs.writeFileSync(path.join(d, 'docs/ai/tasks/T002.md'), '# T002');
+  fs.mkdirSync(path.join(d, 'backlog'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'backlog', 'config.yml'), 'task_prefix: "ops"\nzero_padded_ids: 3\n');
+  assert.equal(kit(['update', 'bl5', '--tasks', 'backlog']).status, 0);
+  const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
+  g(['add', '-A']); g(['commit', '-qm', 'init']);
+  const base = g(['branch', '--show-current']).stdout.trim();
+  let r = kit(['task', 'new', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：ops-001'), r.stdout);
+  g(['switch', '-q', base]);
+  g(['branch', '-D', 'task/ops-001']);
+  // 2. 已有 ops-1，config 改成三位补零：下一张是 ops-002（Backlog 按当前配置格式化）
+  fs.mkdirSync(path.join(d, 'backlog', 'tasks'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'backlog', 'tasks', 'ops-1 - x.md'), 'x');
+  g(['add', '-A']); g(['commit', '-qm', 'card']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：ops-002'), r.stdout);
+});
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n全部 ${passed} 项通过`);
