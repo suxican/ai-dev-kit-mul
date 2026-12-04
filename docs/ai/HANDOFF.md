@@ -20,10 +20,11 @@
 
 ## 风险与未解决问题
 
-- T007 在 Windows 上 `npm test` 共 17 项通过。用真实 Backlog.md 1.57.4 复验行尾注释、缺状态、根配置、`.backlog/` 和自定义目录。macOS、Linux 未实测。
+- T007 在 Windows 上 `npm test` 共 17 项通过。用真实 Backlog.md 1.57.4 复验行尾注释、缺状态、根配置、`.backlog/` 和自定义目录。
+- macOS、Linux 不实测，不作为验收项（决策 0002）；PowerShell 7 也未测，影响很小。
 - T007 两条 P2 见 `docs/ai/tasks/T007.md`。规划剧本应写清缺配置时序号仍按已有卡片递增，doctor 可进一步区分配置缺失和读取失败。
 
 ## 需要用户决定
 
 - 暂无待决定的合并或推送。
-- 是否长期保留两种任务模式，见 `docs/roadmap.md`。
+- 是否长期保留两种任务模式（T001、T002 已完成，现在可以决定），见 `docs/roadmap.md`。
