@@ -1,11 +1,23 @@
 ﻿# T001 Windows 实测：在 PowerShell 里通过全局链接的 ai-kit（npm link）跑全部命令
 # 用法：powershell -ExecutionPolicy Bypass -File test\windows-smoke.ps1
 # 需要全局 ai-kit（在 ai-dev-kit 仓库里运行 npm link）。任一检查失败时退出码为 1。
-# 路径故意含空格和中文。每次运行都在系统临时目录里新建一个唯一目录，结束后只删除这个目录。
+# 路径故意含空格和中文。每次运行都在系统临时目录里新建一个唯一目录（创建失败立即退出，不会碰已有目录），
+# 结束后只删除本次成功创建的这个目录。测试项目必须是独立的 git 仓库，否则在任何 git 写入之前终止。
 # 注意：Windows PowerShell 5.1 会把没有 BOM 的 UTF-8 脚本按 GBK 读取，所以本文件必须保存为带 BOM 的 UTF-8。
 $ErrorActionPreference = 'Continue'
-$root = Join-Path $env:TEMP ('ai kit 测试 ' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-New-Item -ItemType Directory $root | Out-Null
+$tempDir = [IO.Path]::GetFullPath($env:TEMP).TrimEnd([char]92)
+$root = Join-Path $tempDir ('ai kit 测试 ' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$created = $false
+try {
+  New-Item -ItemType Directory -Path $root -ErrorAction Stop | Out-Null  # 已存在或失败都是终止性错误
+  $created = $true
+} catch {
+  Write-Output "无法创建测试目录 $root：$($_.Exception.Message)"
+  exit 1
+}
+function SameDir($a, $b) {
+  return [string]::Equals([IO.Path]::GetFullPath($a).TrimEnd([char]92), [IO.Path]::GetFullPath($b).TrimEnd([char]92), [StringComparison]::OrdinalIgnoreCase)
+}
 $results = New-Object System.Collections.ArrayList
 function Check($name, $ok, $detail) {
   [void]$results.Add([pscustomobject]@{ 项 = $name; 结果 = $(if ($ok) { 'PASS' } else { 'FAIL' }); 说明 = $detail })
@@ -21,8 +33,10 @@ function GitStep($what, $gitArgs) {
   return $o
 }
 function Cleanup {
-  # 只删除本次创建的目录，并确认它在系统临时目录之下
-  if ($root -and (Test-Path $root) -and $root.StartsWith($env:TEMP)) { Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue }
+  # 只删除本次成功创建的目录：确认已登记、父目录正是系统临时目录、目录名带本脚本的前缀
+  if ($created -and (SameDir (Split-Path -Parent $root) $tempDir) -and (Split-Path -Leaf $root).StartsWith('ai kit 测试 ')) {
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+  }
 }
 
 try {
@@ -35,6 +49,11 @@ try {
   $proj = Join-Path $root '项目 一'
   $r = Run @('init', $proj)
   Check 'init 新目录' ($r.Code -eq 0 -and (Test-Path "$proj\AGENTS.md") -and (Test-Path "$proj\.git")) "退出码 $($r.Code)"
+  # 后面要执行 git config / add / commit：必须先确认测试项目自己是一个独立的 git 仓库（TEMP 在别的仓库里时 init 会沿用外层仓库）
+  $top = (& git -C $proj rev-parse --show-toplevel 2>$null | Out-String).Trim()
+  if ($r.Code -ne 0 -or -not $top -or -not (SameDir $top $proj)) {
+    throw "测试项目不是独立的 git 仓库（init 退出码 $($r.Code)，git 根目录：$top），为避免改动外层仓库，已在任何 git 写入之前终止"
+  }
   Check 'init 重复被拒绝' ((Run @('init', $proj)).Code -ne 0) ''
   $agents = Get-Content -Raw -Encoding UTF8 "$proj\AGENTS.md"
   Check 'AGENTS.md 中文未乱码' ($agents.Contains('多 AI 协作协议')) ''
@@ -46,7 +65,7 @@ try {
   $r = Run @('doctor', $empty); Check 'doctor 空目录报错' ($r.Code -ne 0) "退出码 $($r.Code)"
 
   # 4 提交一次，测 task 命令
-  Push-Location $proj
+  Push-Location -LiteralPath $proj -ErrorAction Stop
   GitStep 'git config user.name' @('config', 'user.name', 't') | Out-Null
   GitStep 'git config user.email' @('config', 'user.email', 't@t') | Out-Null
   GitStep 'git add' @('add', '-A') | Out-Null

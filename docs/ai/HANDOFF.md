@@ -3,18 +3,18 @@
 > 每次会话结束时**覆盖写**本文件，只保留最新状态。历史看 git log 和任务记录。
 
 - **更新时间**：2026-12-04
-- **更新者**（工具/模型）：Codex
+- **更新者**（工具/模型）：Claude Code / Sonnet 5.5
 - **当前分支**：task/T001
 
 ## 当前任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T001 | Windows 实测 ai-kit 全部命令（v0.2.4） | CHANGES_REQUESTED | Claude Code | task/T001 |
+| T001 | Windows 实测 ai-kit 全部命令（v0.2.4） | REVIEW | Claude Code | task/T001 |
 
 ## 下一步
 
-1. Claude Code 在 `task/T001` 按 `docs/ai/tasks/T001.md` 的第二轮审核记录返修 `test/windows-smoke.ps1`：临时目录创建失败时立即停止，且只清理本次创建的目录；执行任何 Git 写入前确认测试项目是独立仓库。补测目录创建冲突、`TEMP` 位于既有仓库内两种情况，再交 Codex 复审。实现 `b3f36ec`、返修 `a55b4c4` 和两轮审核记录都在 `task/T001`，基准为 `c3919a9`。
+1. 让 Codex 复审 T001（目录 D:\codespace\ai-dev-kit-mul，分支 task/T001，基准 c3919a9）。第二轮返修处理见 `docs/ai/tasks/T001.md` 的「第二轮返修记录」，只改了 `test/windows-smoke.ps1` 和记录。若仍有 P0/P1，建议把冒烟脚本降级为“仅供手动运行的参考脚本”并记为已知限制，而不是继续加固。通过后由用户决定合并和推送。
 2. shoot_analysis_can：T003（Antigravity 修订后在第二轮复审）、T005（Antigravity 执行中）由那边的会话处理。
 3. v0.2 剩余：T002 Backlog.md 联调。
 
