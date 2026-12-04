@@ -8,7 +8,7 @@
 | 工具 | 解决什么 | 为什么选 | 接入方式 |
 |---|---|---|---|
 | [AGENTS.md](https://agents.md) 标准 | 统一规则文件 | 已捐给 Linux 基金会，Codex、Cursor、Copilot 等原生支持；Antigravity 2026 年 3 月起支持；Claude Code 通过 CLAUDE.md 导入 | 本框架已内置 |
-| [Backlog.md](https://github.com/MrLesk/Backlog.md) | 任务看板 | MIT，约 3.7k star；任务是仓库里的 Markdown 文件，自带 MCP、终端和网页看板 | `npm i -g backlog.md` → `backlog init` → `ai-kit update --tasks backlog` |
+| [Backlog.md](https://github.com/MrLesk/Backlog.md) | 任务看板 | MIT，约 3.7k star；任务是仓库里的 Markdown 文件，自带 MCP、终端和网页看板 | 已移除（决策 0003）：ai-kit 只保留 markdown 任务记录；联调结论见 T002 |
 | [GitHub Spec Kit](https://github.com/github/spec-kit) | 规范化的需求 → 方案 → 任务 | GitHub 官方；集成列表含 Claude Code、Cursor、Antigravity | `uvx --from git+https://github.com/github/spec-kit.git specify init --here --ai claude` |
 | [rulesync](https://github.com/dyoshikawa/rulesync) | 同步 MCP、命令、子代理等配置 | 一份配置生成多种工具格式 | `npx rulesync init`，只用它管 AGENTS.md 以外的配置，避免和 ai-kit 抢 AGENTS.md |
 | [openai/codex-plugin-cc](https://github.com/openai/codex-plugin-cc) | 在 Claude Code 里调用 Codex | OpenAI 官方插件（2026-03-30 发布） | Claude Code 中 `/plugin marketplace add openai/codex-plugin-cc` |

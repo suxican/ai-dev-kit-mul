@@ -28,7 +28,7 @@
 
 | 问题 | 结论 | 依据 | 什么时候重新讨论 |
 |---|---|---|---|
-| Backlog.md 和 markdown 两种任务模式，长期只保留一种是否更简单？ | **未决，T002 联调已完成，可以决定了**。联调结论：Backlog 模式能用，但仍有不少剧本例外（编号先于 `ai-kit task new`、要手改 statuses、`auto_commit` 默认关）。没有明显收益则倾向只保留 markdown。在做决定前不再给 Backlog 模式加功能。 | 全部真实任务都走 markdown 模式并跑通。Backlog 模式至今只有模拟验证，而且它让剧本多了不少例外：卡片编号要先于 `ai-kit task new`（Backlog 有自己的编号器和前缀，可能和 ai-kit 对不上），READY 要在任务目录里改。 | 现在（T002 已完成） |
+| Backlog.md 和 markdown 两种任务模式，长期只保留一种是否更简单？ | **已决定：只保留 markdown**（2026-12-04，决策 0003，T008 / v0.2.7 实现）。 | 全部真实任务都走 markdown 并跑通；T002 联调确认 Backlog 能用，但剧本例外多（编号先于 `ai-kit task new`、要手改 statuses、`auto_commit` 默认关、只认默认布局）。 | 已关闭；想重新支持看板类工具时另开任务评估 |
 | 是否需要 `ai-kit handoff` 命令，自动从 git log 生成交接草稿？ | **不做**。 | 多次换工具接手（Claude → Codex → Antigravity）交接都靠人工写的 HANDOFF 完成，没有出现接手者读不懂的情况；复审里的问题都在代码和流程上，不在交接。 | 出现接手者因 HANDOFF 缺失或过期而做错事，且不止一次 |
 | 剧本是否做成各工具的 Skill（`.claude/skills/`、`.agents/skills/`），还是保持纯文档？ | **保持纯文档**。 | Codex 和 Antigravity 只靠 AGENTS.md 就按剧本工作；剧本只有一份，改一处所有工具生效。 | 出现某个工具读不到 AGENTS.md，或剧本因为太长被工具忽略 |
 

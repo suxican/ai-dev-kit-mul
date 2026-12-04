@@ -1,5 +1,14 @@
 # 更新日志
 
+## 0.2.7 — 2026-12-04
+
+- **移除 Backlog.md 任务模式，只保留 markdown**（决策 0003）。T001–T007 的真实任务全部走 markdown，Backlog 模式只增加剧本例外和维护成本
+  - `ai-kit init --tasks backlog` 报错；`--tasks` 只接受 `markdown` / `auto`（等同 markdown）。已有 `backlog/` 目录不再切换模式
+  - `.ai-kit.json` 里 `tasks` 不是 `markdown` 的老项目：`update` 和 `doctor` 报错并说明迁移办法（整理进 `docs/ai/TASKS.md` 和 `docs/ai/tasks/`，再改配置）
+  - 自动编号不再扫描 `backlog/`，`doctor` 删掉全部 backlog 配置检查和工具检测
+  - 模板和剧本（AGENTS.md、规划、审核）去掉 Backlog 说明
+- 升级提示：用 markdown 模式的项目只需 `ai-kit update`；用过 `--tasks backlog` 的项目需要先迁移
+
 ## 0.2.6 — 2026-12-04
 
 - `ai-kit doctor` 的 Backlog 状态检查：`statuses:` 后面带行尾注释（`statuses: # 说明`）的多行列表不再误报“读不出”

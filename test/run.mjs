@@ -65,7 +65,8 @@ test('update 只替换 kit 区块和剧本，保留项目内容', () => {
     const rest = plan.slice(s + 3);
     const next = rest.search(/\r?\n## /);
     const sec = next >= 0 ? rest.slice(0, next) : rest;
-    for (const k of ['ai-kit task new', '进入输出里的任务目录', 'git stash', 'Backlog.md', 'ai-kit task new <这个ID>', '明确告诉用户'])
+    assert.ok(!plan.includes('Backlog'), '规划剧本不应再提 Backlog');
+    for (const k of ['ai-kit task new', '进入输出里的任务目录', 'git stash', '明确告诉用户'])
       assert.ok(sec.includes(k), `该小节应包含：${k}`);
   }
   assert.equal(read(d, 'docs/ai/HANDOFF.md'), '我的交接内容', 'HANDOFF 属于项目，不应覆盖');
@@ -76,7 +77,7 @@ test('init 已有 AGENTS.md / CLAUDE.md 的项目：合并而不是覆盖', () =
   fs.mkdirSync(d);
   fs.writeFileSync(path.join(d, 'AGENTS.md'), '# 老项目\n\n原有规则 A\n');
   fs.writeFileSync(path.join(d, 'CLAUDE.md'), '原有 Claude 规则 B\n');
-  fs.mkdirSync(path.join(d, 'backlog'));
+  fs.mkdirSync(path.join(d, 'backlog')); // 已有 backlog/ 目录也不再切换模式
   const r = kit(['init', 'legacy', '--gemini']);
   assert.equal(r.status, 0, r.stderr);
   const a = read(d, 'AGENTS.md');
@@ -85,8 +86,8 @@ test('init 已有 AGENTS.md / CLAUDE.md 的项目：合并而不是覆盖', () =
   const cl = read(d, 'CLAUDE.md');
   assert.ok(cl.startsWith('@AGENTS.md\n') && cl.includes('原有 Claude 规则 B'));
   assert.ok(exists(d, 'GEMINI.md'));
-  assert.equal(JSON.parse(read(d, '.ai-kit.json')).tasks, 'backlog', '有 backlog/ 时应自动选择 backlog');
-  assert.ok(!exists(d, 'docs/ai/TASKS.md'), 'backlog 模式不应生成 TASKS.md');
+  assert.equal(JSON.parse(read(d, '.ai-kit.json')).tasks, 'markdown', '只支持 markdown');
+  assert.ok(exists(d, 'docs/ai/TASKS.md'), '应生成 TASKS.md');
   // 再 update 一次应保持幂等
   const before = read(d, 'AGENTS.md');
   kit(['update', 'legacy']);
@@ -459,7 +460,7 @@ test('task new 自动编号的边界：起点记录、同名引用、文件名�
   assert.ok(got && !['t010', 't001', 't002', 't006'].includes(got.toLowerCase()), '不能撞已有分支（不分大小写）：' + r.stdout);
   assert.ok(r.stdout.includes('自动分配'), r.stdout);
 
-  // 3. 文件名：Markdown 模式只认 <ID>.md 文件，不认 .txt 和目录；无标题的 backlog 文件也要认
+  // 3. 文件名：只认 <ID>.md 文件，不认 .txt 和目录
   ({ d, g, branch } = mk('edge3'));
   fs.writeFileSync(path.join(d, 'docs/ai/tasks/T003.md'), '# T003');
   fs.writeFileSync(path.join(d, 'docs/ai/tasks/T099.txt'), 'x');
@@ -468,22 +469,19 @@ test('task new 自动编号的边界：起点记录、同名引用、文件名�
   g(['add', '-A']); g(['commit', '-qm', 'files']);
   r = kit(['task', 'new', '--no-worktree'], d);
   assert.ok(r.stdout.includes('任务 ID：T004'), '.txt 和目录不能计入：' + r.stdout);
+  // backlog/ 目录不再是任务来源：里面的 task-9.md 不计入
   const e3 = mk('edge3b');
   fs.mkdirSync(path.join(e3.d, 'backlog', 'tasks'), { recursive: true });
-  fs.writeFileSync(path.join(e3.d, 'backlog', 'tasks', 'task-1.md'), 'x');
-  fs.writeFileSync(path.join(e3.d, 'backlog', 'tasks', 'notes.txt'), 'x');
-  e3.g(['add', '-A']); e3.g(['commit', '-qm', 'backlog']);
-  fs.writeFileSync(path.join(e3.d, '.ai-kit.json'), JSON.stringify({ kitVersion: '0.2.2', tasks: 'backlog' }));
-  e3.g(['commit', '-qam', 'cfg']);
+  fs.writeFileSync(path.join(e3.d, 'backlog', 'tasks', 'task-9.md'), 'x');
+  e3.g(['add', '-A']); e3.g(['commit', '-qm', 'backlog dir']);
   r = kit(['task', 'new', '--no-worktree'], e3.d);
-  assert.ok(r.stdout.includes('任务 ID：task-2'), '无标题的 task-1.md 要计入：' + r.stdout);
+  assert.ok(!r.stdout.includes('task-10') && r.stdout.includes('任务 ID：'), 'backlog/ 里的文件不能计入：' + r.stdout);
 
-  // 4. 同一个任务出现在多个来源只算一个：task-7 文件 + task/task-7 分支 + task/T004 分支 → 两个前缀各一票，T 优先
+  // 4. 同一个任务出现在多个来源只算一个：task-7.md 文件 + task/task-7 分支 + task/T004 分支 → 两个前缀各一票，T 优先
   ({ d, g, branch } = mk('edge4'));
-  fs.mkdirSync(path.join(d, 'backlog', 'tasks'), { recursive: true });
-  fs.writeFileSync(path.join(d, 'backlog', 'tasks', 'task-7 - Foo.md'), 'x');
+  fs.writeFileSync(path.join(d, 'docs/ai/tasks/task-7.md'), 'x');
   g(['rm', '-q', 'docs/ai/tasks/T000-template.md']);
-  g(['add', '-A']); g(['commit', '-qm', 'backlog file']);
+  g(['add', '-A']); g(['commit', '-qm', 'task-7 file']);
   g(['branch', 'task/task-7']); g(['branch', 'task/T004']);
   r = kit(['task', 'new', '--no-worktree'], d);
   assert.ok(r.stdout.includes('任务 ID：T005'), '重复计票会选错前缀：' + r.stdout);
@@ -622,110 +620,27 @@ test('task new 自动编号的第二轮边界：默认起点、大表、大小�
   assert.ok(r.stdout.includes('任务 ID：T001'), r.stdout);
 });
 
-test('task new 不写 ID：Backlog.md 模式用 task-N', () => {
-  const d = path.join(tmp, 'auto3');
-  fs.mkdirSync(path.join(d, 'backlog', 'tasks'), { recursive: true });
-  fs.writeFileSync(path.join(d, 'backlog', 'tasks', 'task-7 - Foo.md'), 'x');
-  assert.equal(kit(['init', 'auto3']).status, 0);
-  const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
-  g(['add', '-A']); g(['commit', '-qm', 'init']);
-  const r = kit(['task', 'new', '--no-worktree'], d);
-  assert.equal(r.status, 0, r.stderr);
-  assert.ok(r.stdout.includes('任务 ID：task-8'), r.stdout);
-  assert.ok(!r.stdout.includes('还没有任务记录'), 'Backlog 模式的任务记录由 backlog 管，不提示登记总表');
-});
-
-// 真实 backlog init（1.57.4）联调发现：任务前缀可自定义（backlog init --task-prefix ops --zero-padded-ids 3，
-// 卡片是 ops-001 - 标题.md，ID 为 OPS-001），statuses 默认只有 To Do / In Progress / Done。
-test('Backlog.md 联调回归：自定义前缀、补零、空项目起点、statuses 体检', () => {
-  const mkBl = (name, cfgYaml, files) => {
-    const d = path.join(tmp, name);
-    fs.mkdirSync(path.join(d, 'backlog', 'tasks'), { recursive: true });
-    fs.writeFileSync(path.join(d, 'backlog', 'config.yml'), cfgYaml);
-    for (const f of files) fs.writeFileSync(path.join(d, 'backlog', 'tasks', f), 'x');
-    assert.equal(kit(['init', name, '--tasks', 'backlog']).status, 0);
-    const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
-    g(['add', '-A']); g(['commit', '-qm', 'init']);
-    return d;
-  };
-  const std = 'statuses: ["TODO", "READY", "IN_PROGRESS", "REVIEW", "CHANGES_REQUESTED", "BLOCKED", "DONE"]\n';
-  // 1. 已有自定义前缀的卡片：继续用这个前缀（旧实现只认 task-N，会得到 task-1）
-  let d = mkBl('bl1', 'task_prefix: "ops"\nzero_padded_ids: 3\n' + std, ['ops-001 - 卡片.md']);
-  let r = kit(['task', 'new', '--no-worktree'], d);
-  assert.equal(r.status, 0, r.stderr);
-  assert.ok(r.stdout.includes('任务 ID：ops-002'), r.stdout);
-  // 2. 还没有卡片的空项目：用 config.yml 的前缀和补零位数
-  d = mkBl('bl2', 'task_prefix: "ops"\nzero_padded_ids: 3\n' + std, []);
-  r = kit(['task', 'new', '--no-worktree'], d);
-  assert.equal(r.status, 0, r.stderr);
-  assert.ok(r.stdout.includes('任务 ID：ops-001'), r.stdout);
-  // 3. 没有 config.yml 时仍是默认的 task-1
-  d = path.join(tmp, 'bl3');
-  assert.equal(kit(['init', 'bl3', '--tasks', 'backlog']).status, 0);
-  git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '-A'], d); git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'i'], d);
-  r = kit(['task', 'new', '--no-worktree'], d);
-  assert.ok(r.stdout.includes('任务 ID：task-1'), r.stdout);
-  // 4. doctor：statuses 还是 Backlog.md 默认值时警告（AI 没法把任务设成 READY / REVIEW），改成协议状态后不再警告
-  d = mkBl('bl4', 'statuses: ["To Do", "In Progress", "Done"]\n', []);
-  r = kit(['doctor', d]);
-  assert.ok((r.stdout + r.stderr).includes('statuses 缺少协议状态'), r.stdout);
-  fs.writeFileSync(path.join(d, 'backlog', 'config.yml'), std + 'default_status: "TODO"\n');
-  r = kit(['doctor', d]);
-  assert.ok(!(r.stdout + r.stderr).includes('statuses 缺少协议状态'), r.stdout);
-  assert.ok(!(r.stdout + r.stderr).includes('default_status'), r.stdout);
-  const warns = (cfg) => { fs.writeFileSync(path.join(d, 'backlog', 'config.yml'), cfg); const o = kit(['doctor', d]); return o.stdout + o.stderr; };
-  // 5. YAML 多行列表也要读出来：默认的三个状态 → 警告；协议状态 → 不警告
-  assert.ok(warns('statuses:\n  - To Do\n  - In Progress\n  - Done\ndefault_status: "TODO"\n').includes('statuses 缺少协议状态'));
-  const multi = 'statuses:\n' + ['TODO', 'READY', 'IN_PROGRESS', 'REVIEW', 'CHANGES_REQUESTED', 'BLOCKED', 'DONE'].map((s) => `  - ${s}\n`).join('');
-  let out = warns(multi + 'default_status: "TODO"\n');
-  assert.ok(!out.includes('statuses') && !out.includes('default_status'), out);
-  // 6. 状态改对了但 default_status 还是 To Do：新卡不会是 TODO，要警告
-  assert.ok(warns(std + 'default_status: "To Do"\n').includes('default_status 是 "To Do"'));
-  assert.ok(warns(std).includes('default_status 是 未设置'));
-  // 7. 读不出 statuses / 找不到 config.yml：明确提示，不能静默通过
-  assert.ok(warns('project_name: "x"\ndefault_status: "TODO"\n').includes('读不出'));
-  // 键后带行尾注释的多行列表也要读出来（Backlog.md 照常可用），不能误报“读不出”
-  out = warns('statuses: # protocol states\n' + ['TODO', 'READY', 'IN_PROGRESS', 'REVIEW', 'CHANGES_REQUESTED', 'BLOCKED', 'DONE'].map((s) => `  - ${s}\n`).join('') + 'default_status: "TODO"\n');
-  assert.ok(!out.includes('读不出') && !out.includes('statuses 缺少'), out);
-  assert.ok(warns('statuses: # protocol states\n  - To Do\n  - Done\ndefault_status: "TODO"\n').includes('statuses 缺少协议状态'));
-  // 8. 配置缺失要分清：没有 config.yml / 配置在根目录 backlog.config.yml / 只有 .backlog 目录
-  fs.rmSync(path.join(d, 'backlog', 'config.yml'));
-  out = kit(['doctor', d]).stdout;
-  assert.ok(out.includes('没有 backlog/config.yml') && !out.includes('backlog.config.yml'), out);
-  fs.writeFileSync(path.join(d, 'backlog.config.yml'), 'project_name: "x"\n');
-  out = kit(['doctor', d]).stdout;
-  assert.ok(out.includes('配置在根目录的 backlog.config.yml'), out);
-  const d2 = path.join(tmp, 'bl6');
-  assert.equal(kit(['init', 'bl6', '--tasks', 'backlog']).status, 0);
-  fs.mkdirSync(path.join(d2, '.backlog'));
-  r = kit(['doctor', d2]);
+test('Backlog 模式已移除：--tasks backlog 被拒绝，老配置 update / doctor 报错', () => {
+  let r = kit(['init', 'nb1', '--tasks', 'backlog']);
   assert.notEqual(r.status, 0);
-  assert.ok((r.stdout + r.stderr).includes('只找到 .backlog/ 目录'), r.stdout);
-});
-
-test('Backlog.md 联调回归：从 Markdown 迁移、修改补零后编号以 Backlog 配置为准', () => {
-  // 1. 保留 T001、T002 的 Markdown 历史，切到 ops 前缀 + 三位补零：首卡应是 ops-001（旧实现按记录个数选中 T，得到 T003）
-  let d = path.join(tmp, 'bl5');
-  assert.equal(kit(['init', 'bl5']).status, 0);
-  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| T001 | a | DONE | 无 | x | | |\n| T002 | b | DONE | 无 | x | | |\n');
-  fs.writeFileSync(path.join(d, 'docs/ai/tasks/T001.md'), '# T001');
-  fs.writeFileSync(path.join(d, 'docs/ai/tasks/T002.md'), '# T002');
-  fs.mkdirSync(path.join(d, 'backlog'), { recursive: true });
-  fs.writeFileSync(path.join(d, 'backlog', 'config.yml'), 'task_prefix: "ops"\nzero_padded_ids: 3\n');
-  assert.equal(kit(['update', 'bl5', '--tasks', 'backlog']).status, 0);
-  const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
-  g(['add', '-A']); g(['commit', '-qm', 'init']);
-  const base = g(['branch', '--show-current']).stdout.trim();
-  let r = kit(['task', 'new', '--no-worktree'], d);
-  assert.ok(r.stdout.includes('任务 ID：ops-001'), r.stdout);
-  g(['switch', '-q', base]);
-  g(['branch', '-D', 'task/ops-001']);
-  // 2. 已有 ops-1，config 改成三位补零：下一张是 ops-002（Backlog 按当前配置格式化）
-  fs.mkdirSync(path.join(d, 'backlog', 'tasks'), { recursive: true });
-  fs.writeFileSync(path.join(d, 'backlog', 'tasks', 'ops-1 - x.md'), 'x');
-  g(['add', '-A']); g(['commit', '-qm', 'card']);
-  r = kit(['task', 'new', '--no-worktree'], d);
-  assert.ok(r.stdout.includes('任务 ID：ops-002'), r.stdout);
+  assert.ok((r.stdout + r.stderr).includes('已不再支持'), r.stdout + r.stderr);
+  assert.ok(!exists(path.join(tmp, 'nb1'), '.ai-kit.json'), '被拒绝时不应安装');
+  assert.equal(kit(['init', 'nb2', '--tasks', 'auto']).status, 0);
+  assert.equal(kit(['init', 'nb3', '--tasks', 'markdown']).status, 0);
+  r = kit(['init', 'nb4', '--tasks', 'xxx']);
+  assert.notEqual(r.status, 0);
+  // 老项目：.ai-kit.json 里 tasks 是 backlog
+  const d = path.join(tmp, 'nb2');
+  const cfgPath = path.join(d, '.ai-kit.json');
+  const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  fs.writeFileSync(cfgPath, JSON.stringify({ ...cfg, tasks: 'backlog' }));
+  r = kit(['update', 'nb2']);
+  assert.notEqual(r.status, 0, 'update 不能静默改配置');
+  assert.ok((r.stdout + r.stderr).includes('迁移'), r.stdout + r.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(cfgPath, 'utf8')).tasks, 'backlog', 'update 失败时配置保持原样');
+  r = kit(['doctor', d]);
+  assert.notEqual(r.status, 0, 'doctor 应报错');
+  assert.ok((r.stdout + r.stderr).includes('迁移'), r.stdout + r.stderr);
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });

@@ -32,8 +32,7 @@
 
 ### 3. 任务记录
 
-- 项目里有 `backlog/` 目录：用 Backlog.md 管理任务（MCP 工具或 `backlog` 命令）。过程写进任务的 Implementation Plan / Notes，完成后写 Final Summary。
-- 没有 `backlog/`：用 `docs/ai/TASKS.md`（总表）+ `docs/ai/tasks/<ID>.md`（详情）。
+- 任务记录：`docs/ai/TASKS.md`（总表）+ `docs/ai/tasks/<ID>.md`（详情）。
 
 状态流转：`TODO → READY → IN_PROGRESS → REVIEW → DONE`，另有 `BLOCKED`、`CHANGES_REQUESTED`。
 

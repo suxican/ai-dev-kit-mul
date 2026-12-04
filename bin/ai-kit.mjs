@@ -126,7 +126,7 @@ function apply(dir, cfg, mode) {
 
   // 2. 其余模板文件
   const files = walk(TEMPLATE).filter((f) => !BLOCK_FILES.includes(f) && !f.startsWith('optional/'));
-  const seeds = cfg.tasks === 'markdown' ? walk(path.join(TEMPLATE, 'tasks-markdown')) : [];
+  const seeds = walk(path.join(TEMPLATE, 'tasks-markdown'));
   for (const f of files) {
     if (f.startsWith('tasks-markdown/')) continue;
     const managed = MANAGED_DIRS.some((d) => f.startsWith(d + '/'));
@@ -144,14 +144,21 @@ function apply(dir, cfg, mode) {
   }
 }
 
+// 任务记录只支持 markdown（决策 0003）。--tasks 只接受 markdown / auto
+function checkTasksOption(v) {
+  if (v === undefined || v === 'auto' || v === 'markdown') return 'markdown';
+  die(v === 'backlog' ? '--tasks backlog 已不再支持，ai-kit 只保留 markdown 任务记录（见 docs/ai/decisions/0003）' : '--tasks 只能是 markdown 或 auto');
+}
+function legacyTasksMessage(t) {
+  return `${CONFIG_FILE} 里的任务记录模式是 ${JSON.stringify(t)}，ai-kit 已只支持 markdown（决策 0003）。迁移：把任务卡整理进 docs/ai/TASKS.md 和 docs/ai/tasks/，再把 ${CONFIG_FILE} 的 tasks 改成 "markdown"，然后重新运行`;
+}
+
 function cmdInit(pos, opt) {
   const dir = path.resolve(pos[0] || '.');
   fs.mkdirSync(dir, { recursive: true });
   if (loadConfig(dir) && !opt.force) die(`${dir} 已经安装过 ai-kit。升级请用：ai-kit update，重装请加 --force`);
 
-  let tasks = opt.tasks || 'auto';
-  if (tasks === 'auto') tasks = fs.existsSync(path.join(dir, 'backlog')) ? 'backlog' : 'markdown';
-  if (!['backlog', 'markdown'].includes(tasks)) die('--tasks 只能是 backlog、markdown 或 auto');
+  const tasks = checkTasksOption(opt.tasks);
 
   const cfg = { kitVersion: KIT_VERSION, tasks, gemini: !!opt.gemini, installedAt: new Date().toISOString() };
   log(`\n在 ${dir} 安装 ai-dev-kit v${KIT_VERSION}（任务记录：${tasks}）\n`);
@@ -166,13 +173,7 @@ function cmdInit(pos, opt) {
 
   log('\n接下来：');
   log('  1. 填写 AGENTS.md 下半部分「项目信息」（技术栈、常用命令最重要），可以让任一 AI 帮你填。');
-  if (tasks === 'backlog') {
-    log(hasCommand('backlog')
-      ? '  2. 运行 backlog init 初始化任务看板（问到 AI 指令文件时选 MCP 或跳过，AGENTS.md 已经由 ai-kit 维护；推荐 backlog init --defaults --integration-mode none），然后把 backlog/config.yml 的 statuses 改成协议状态：["TODO", "READY", "IN_PROGRESS", "REVIEW", "CHANGES_REQUESTED", "BLOCKED", "DONE"]，default_status 设为 "TODO"（ai-kit doctor 会检查）。'
-      : '  2. 安装 Backlog.md：npm i -g backlog.md，然后运行 backlog init。');
-  } else {
-    log('  2. 任务记录在 docs/ai/TASKS.md。以后想换成 Backlog.md：backlog init 后运行 ai-kit update --tasks backlog。');
-  }
+  log('  2. 任务记录在 docs/ai/TASKS.md。');
   log('  3. 提交：git add -A && git commit -m "chore: 安装 ai-dev-kit"');
   log('  4. 在任意 AI 工具里说：「读 AGENTS.md，按规划剧本帮我把 <需求> 拆成任务」。');
   log('  运行 ai-kit doctor 检查环境。\n');
@@ -182,7 +183,8 @@ function cmdUpdate(pos, opt) {
   const dir = path.resolve(pos[0] || '.');
   const cfg = loadConfig(dir);
   if (!cfg) die(`${dir} 还没有安装 ai-kit，请先运行 ai-kit init`);
-  if (opt.tasks) cfg.tasks = opt.tasks;
+  if (cfg.tasks !== 'markdown') die(legacyTasksMessage(cfg.tasks) + ' ai-kit update');
+  if (opt.tasks) checkTasksOption(opt.tasks);
   if (opt.gemini) cfg.gemini = true;
   log(`\n升级 ${dir}：v${cfg.kitVersion} → v${KIT_VERSION}\n`);
   apply(dir, cfg, 'update');
@@ -204,7 +206,6 @@ function repoRoot(dir) {
 // 1. 分别按各来源的规则提取“规范 ID”，再对 ID 去重（同一个任务出现在总表、详情文件、分支里只算一个；
 //    不区分大小写，和下面的占用检查一致：Windows 上 task/t001 与 task/T001 是同一个引用）：
 //    - docs/ai/TASKS.md 第一列；docs/ai/tasks/<ID>.md；
-//    - Backlog.md 的 task-N.md / task-N - 标题.md（backlog/tasks、completed、archive/tasks）；
 //    - task/<ID> 分支和标签（含已合并未删的）。只认文件，不认目录和别的扩展名；
 //    - 除了工作目录，还要看新分支起点那个提交里的记录（--base 指向别的分支时，那边已登记的编号也不能重用）。
 // 2. 取 ID 个数最多的前缀（并列时 T 优先），该前缀里最大数字 +1，位数与已有的一致；数字用 BigInt。
@@ -218,25 +219,8 @@ function idFromMarkdownName(name) {
   const m = name.match(/^(.+)\.md$/);
   return m && TASK_ID_RE.test(m[1]) ? m[1] : null;
 }
-// Backlog.md 的任务前缀可以自定义（backlog init --task-prefix，只能是字母），文件名是 <前缀>-<数字>[ - 标题].md
-function idFromBacklogName(name) {
-  const m = name.match(/^([A-Za-z]+-\d+)(?: - .*)?\.md$/);
-  return m ? m[1] : null;
-}
-// 读 backlog/config.yml 里的任务前缀和补零位数（读不到就按 Backlog.md 的默认值）
-function backlogSettings(root) {
-  let text = '';
-  try { text = fs.readFileSync(path.join(root, 'backlog', 'config.yml'), 'utf8'); } catch { /* 还没 backlog init */ }
-  const val = (k) => (text.match(new RegExp(`^${k}:\\s*["']?([^"'\\s#]+)`, 'm')) || [])[1];
-  const prefix = /^[A-Za-z]+$/.test(val('task_prefix') || '') ? val('task_prefix').toLowerCase() : 'task';
-  const pad = Number(val('zero_padded_ids'));
-  return { prefix, width: Number.isInteger(pad) && pad > 0 ? pad : 1 };
-}
 const TASK_DIRS = [
   ['docs/ai/tasks', idFromMarkdownName],
-  ['backlog/tasks', idFromBacklogName],
-  ['backlog/completed', idFromBacklogName],
-  ['backlog/archive/tasks', idFromBacklogName],
 ];
 
 // 读 git 输出，失败就停下：区分“记录不存在”（调用方先判断）和“读取失败”
@@ -302,7 +286,6 @@ function collectTaskIds(root, startSha) {
 }
 
 function nextTaskId(root, startSha) {
-  const backlog = loadConfig(root)?.tasks === 'backlog';
   const ids = collectTaskIds(root, startSha);
   const groups = new Map(); // 前缀（小写）→ { prefix, n: ID 个数, max: BigInt, width }
   for (const id of ids) {
@@ -316,12 +299,9 @@ function nextTaskId(root, startSha) {
     g.width = Math.max(g.width, digits.length);
     groups.set(key, g);
   }
-  // Backlog 模式：前缀和补零位数以 backlog/config.yml 为准（历史里的 T001、旧补零位数不能带偏编号，
-  // 否则和 Backlog 自己的下一张卡对不上）；数字取该前缀已有的最大值 +1。Markdown 模式按记录个数投票。
-  const best = backlog
-    ? (({ prefix, width }) => ({ prefix: prefix + '-', width, max: groups.get(prefix + '-')?.max ?? 0n }))(backlogSettings(root))
-    : [...groups.values()].sort((a, b) => b.n - a.n || (a.prefix === 'T' ? -1 : b.prefix === 'T' ? 1 : a.prefix.localeCompare(b.prefix)))[0]
-      || { prefix: 'T', max: 0n, width: 3 };
+  // 按记录个数投票取前缀
+  const best = [...groups.values()].sort((a, b) => b.n - a.n || (a.prefix === 'T' ? -1 : b.prefix === 'T' ? 1 : a.prefix.localeCompare(b.prefix)))[0]
+    || { prefix: 'T', max: 0n, width: 3 };
   // 占用检查用本地所有分支（小写）：同名，或引用路径冲突（task/T001 与 task/T001/spike 不能同时存在）
   const heads = mustGit(['for-each-ref', '--format=%(refname)', 'refs/heads/'], root, '本地分支').split('\n')
     .filter(Boolean).map((r) => r.slice('refs/heads/'.length).toLowerCase());
@@ -536,47 +516,7 @@ function cmdDoctor(pos) {
     warn('存在 GEMINI.md 但没有转发到 AGENTS.md：Antigravity 会优先读 GEMINI.md');
   for (const f of ['docs/ai/HANDOFF.md', 'docs/ai/playbooks/plan.md', 'docs/ai/playbooks/execute.md', 'docs/ai/playbooks/review.md', 'docs/ai/playbooks/handoff.md'])
     fs.existsSync(path.join(dir, f)) ? ok(f) : bad(`缺少 ${f}`);
-  if (cfg?.tasks === 'backlog' && !fs.existsSync(path.join(dir, 'backlog')))
-    bad(fs.existsSync(path.join(dir, '.backlog'))
-      ? '配置为 backlog，只找到 .backlog/ 目录。ai-kit 目前只认默认的 backlog/ 目录，请改用默认布局（backlog init 时不要改 --backlog-dir）'
-      : '配置为 backlog 但没有 backlog/ 目录（运行 backlog init）');
-  if (cfg?.tasks === 'backlog') {
-    // 协作协议的状态是 TODO/READY/IN_PROGRESS/REVIEW/CHANGES_REQUESTED/BLOCKED/DONE，Backlog.md 默认只有 To Do/In Progress/Done，
-    // 不改 backlog/config.yml 的 statuses，AI 就没法把任务设成 READY / REVIEW（backlog task edit -s READY 会被拒绝）
-    // 本版本只认默认布局：backlog/config.yml。.backlog、自定义目录、--config-location root（backlog.config.yml）都不识别。
-    if (fs.existsSync(path.join(dir, 'backlog'))) {
-      const need = ['TODO', 'READY', 'IN_PROGRESS', 'REVIEW', 'CHANGES_REQUESTED', 'BLOCKED', 'DONE'];
-      const fix = '请改成 statuses: ["TODO", "READY", "IN_PROGRESS", "REVIEW", "CHANGES_REQUESTED", "BLOCKED", "DONE"]，并把 default_status 设为 "TODO"';
-      let cfgText = null;
-      try { cfgText = fs.readFileSync(path.join(dir, 'backlog', 'config.yml'), 'utf8'); } catch { /* 下面统一提示 */ }
-      const unq = (s) => s.trim().replace(/^["']|["']$/g, '').toUpperCase();
-      let have = null;
-      if (cfgText !== null) {
-        const lines = cfgText.split(/\r?\n/);
-        const i = lines.findIndex((l) => /^statuses:/.test(l));
-        if (i >= 0) {
-          const rest = lines[i].replace(/^statuses:\s*/, '').replace(/^#.*$|\s+#.*$/, ''); // 键后的行尾注释（statuses: # 说明）不影响读取
-          if (rest.startsWith('[') && rest.endsWith(']')) have = rest.slice(1, -1).split(',').map(unq).filter(Boolean); // 单行：[a, b]
-          else if (rest === '') { // 多行：每行 - 状态
-            have = [];
-            for (const l of lines.slice(i + 1)) { const m = l.match(/^\s*-\s+(.+?)\s*(?:#.*)?$/); if (m) have.push(unq(m[1])); else if (l.trim() && !/^\s*#/.test(l)) break; }
-          }
-        }
-      }
-      if (cfgText === null) warn(fs.existsSync(path.join(dir, 'backlog.config.yml'))
-        ? 'backlog/ 目录存在，但配置在根目录的 backlog.config.yml（--config-location root）。ai-kit 目前只认 backlog/config.yml，无法检查状态配置，也不会按这份配置自动编号；请改用默认布局（backlog init 时不要改 --config-location）'
-        : 'backlog/ 目录存在，但没有 backlog/config.yml，无法检查状态配置（还没运行 backlog init，或配置放在了别处）。ai-kit 目前只认默认布局：backlog/ 目录 + backlog/config.yml');
-      else if (!have || !have.length) warn('读不出 backlog/config.yml 的 statuses，无法检查状态配置。' + fix);
-      else {
-        const miss = need.filter((s) => !have.includes(s));
-        if (miss.length) warn('backlog/config.yml 的 statuses 缺少协议状态：' + miss.join('、') + '。' + fix);
-      }
-      if (cfgText !== null) {
-        const d = cfgText.match(/^default_status:\s*["']?([^"'\r\n#]*?)["']?\s*(?:#.*)?$/m);
-        if (!d || d[1].trim().toUpperCase() !== 'TODO') warn(`backlog/config.yml 的 default_status 是 ${d ? `"${d[1].trim()}"` : '未设置'}，新建的任务卡不会是 TODO。请设为 "TODO"`);
-      }
-    }
-  }
+  if (cfg && cfg.tasks !== 'markdown') bad(legacyTasksMessage(cfg.tasks) + ' ai-kit update');
 
   log('\nGit');
   const inRepo = git(['rev-parse', '--is-inside-work-tree'], dir).code === 0;
@@ -595,7 +535,7 @@ function cmdDoctor(pos) {
     ['git', '版本管理（必需）'], ['node', 'ai-kit 运行环境（必需）'],
     ['claude', 'Claude Code'], ['codex', 'Codex CLI'], ['agy', 'Antigravity CLI'],
     ['cursor-agent', 'Cursor CLI'], ['gemini', 'Gemini CLI'],
-    ['backlog', 'Backlog.md 任务看板'], ['rulesync', 'rulesync 规则同步'], ['specify', 'GitHub Spec Kit'],
+    ['rulesync', 'rulesync 规则同步'], ['specify', 'GitHub Spec Kit'],
   ];
   for (const [cmd, desc] of tools) {
     if (hasCommand(cmd)) ok(`${cmd.padEnd(13)} ${desc}`);
@@ -611,9 +551,9 @@ function help() {
   log(`ai-kit v${KIT_VERSION} —— 多 AI 工具协同开发框架
 
 用法：
-  ai-kit init [目录] [--tasks auto|markdown|backlog] [--gemini] [--force]
+  ai-kit init [目录] [--gemini] [--force]
         把协作协议装进项目（默认当前目录；目录不存在会新建并 git init）
-  ai-kit update [目录] [--tasks markdown|backlog] [--gemini]
+  ai-kit update [目录] [--gemini]
         升级到当前 kit 版本：只替换 kit 管理的区块和剧本，不动项目自己的内容
   ai-kit task new [ID] [--base 分支] [--dir 路径] [--no-worktree]
         为任务创建独立 worktree（默认 ../<项目名>-<ID>，分支 task/<ID>）。不写 ID 则自动编号（同一前缀最大数字 +1，创建成功后告诉你分配的 ID）
