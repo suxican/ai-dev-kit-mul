@@ -14,7 +14,7 @@
 |---|---|---|---|
 | L1 规则 | 所有工具都要遵守的约定 | AGENTS.md 协议区块、CLAUDE.md / GEMINI.md 适配 | rulesync（同步 MCP、命令、子代理配置） |
 | L2 方案 | 做什么、怎么做 | 规划剧本、`docs/ai/plans/` | GitHub Spec Kit |
-| L3 任务 | 进度、执行记录、审核意见 | TASKS.md + tasks/ 模板 | Backlog.md |
+| L3 任务 | 进度、执行记录、审核意见 | TASKS.md + tasks/ 模板 | —（曾支持 Backlog.md，已移除，决策 0003） |
 | L4 记忆 | 决定、背景、交接 | HANDOFF、decisions、context | Memorix（可选） |
 | L5 隔离 | 并行开发不冲突 | `ai-kit task new`（git worktree） | Orca、Cezar 等 |
 | L6 调度 | 自动把任务分给不同工具 | 暂不提供，见 roadmap | AWS CAO、Orkestra、codex-plugin-cc |

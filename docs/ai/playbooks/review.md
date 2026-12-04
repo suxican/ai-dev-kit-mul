@@ -28,6 +28,6 @@
 6. **给结论**：
    - 无 P0/P1：状态改为 DONE，检查是否有任务因此解除依赖、可以设为 READY（需规划者或用户确认的除外）。
    - 有 P0/P1：状态改为 CHANGES_REQUESTED。
-   - 审核意见写在任务记录里（Backlog.md 写在 Notes；Markdown 模式写在 `docs/ai/tasks/<ID>.md` 的「审核记录」）。
+   - 审核意见写在任务记录里（写在 `docs/ai/tasks/<ID>.md` 的「审核记录」）。
 7. **交接**：按 `handoff.md` 更新 HANDOFF。合并到主分支需要用户确认。
    - 状态 DONE 只表示审核通过；在分支合并前，HANDOFF 里要写明「实现在哪、审核记录在哪个分支、待用户决定是否合并」。

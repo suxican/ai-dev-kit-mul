@@ -50,7 +50,7 @@ ai-kit doctor
 
 | 命令 | 作用 |
 |---|---|
-| `ai-kit init [目录] [--tasks auto\|markdown\|backlog] [--gemini]` | 安装协作协议。已有 AGENTS.md / CLAUDE.md 会合并，不会覆盖 |
+| `ai-kit init [目录] [--gemini]` | 安装协作协议。已有 AGENTS.md / CLAUDE.md 会合并，不会覆盖 |
 | `ai-kit update [目录]` | 升级到新版协议：只替换 kit 管理的区块和剧本，项目自己的内容不动 |
 | `ai-kit task new [ID]` | ID 可省略，自动编号并在创建成功后告诉你；为任务创建独立 worktree（`../<项目>-<ID>`，分支 `task/<ID>`），多个工具可并行开发；加 `--no-worktree` 则只建分支并在当前目录切过去（串行、项目很大时用） |
 | `ai-kit task list` / `task remove <ID>` | 查看 / 移除任务 worktree |
@@ -70,11 +70,9 @@ my-app/
     ├── context/           # 项目背景、架构
     ├── decisions/         # 决策记录 ADR
     ├── plans/             # 需求方案
-    ├── TASKS.md           # 任务总表（markdown 模式）
-    └── tasks/             # 任务详情（markdown 模式）
+    ├── TASKS.md           # 任务总表
+    └── tasks/             # 任务详情
 ```
-
-用 Backlog.md 管任务时（`--tasks backlog`），任务存放在 `backlog/` 目录，不生成 TASKS.md。
 
 ## 各工具怎么读到规则
 
