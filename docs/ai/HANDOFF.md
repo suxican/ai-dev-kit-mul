@@ -14,7 +14,7 @@
 
 ## 下一步
 
-1. T006（v0.2.3）已合并到本地 `main`，尚未推送；`task/T006` 分支已删除。之后可在 shoot_analysis_can 升级到 v0.2.3。
+1. v0.2.3 已在 shoot_analysis_can 真实验证：一句话创建任务 → 自动分配 T005，进入任务 worktree 登记、READY 在任务分支上改，用户确认“告知任务 ID 很清楚”。自动编号和一句话创建任务的原始需求已闭环，无待办。观察点：任务记录只在任务分支上，合并前 main 的任务总表看不到它。
 2. shoot_analysis_can 已升级到 v0.2.2 并走完 T004；它的 T003（Codex 执行）仍是 READY，worktree `shoot_analysis_can-T003` 还在；T002 仍是 REVIEW。
 3. v0.2 剩余：T001 Windows 实测、T002 Backlog.md 联调。
 
