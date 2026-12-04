@@ -4,19 +4,19 @@
 
 - **更新时间**：2026-12-04
 - **更新者**（工具/模型）：Claude Code / Sonnet 5.5
-- **当前分支**：main
+- **当前分支**：task/T007
 
 ## 当前任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T002 | Backlog.md 联调（v0.2.5） | DONE，已合并到 main | Claude Code | task/T002（已删除） |
+| T007 | doctor 的两个 Backlog 小问题（v0.2.6） | REVIEW | Claude Code | task/T007 |
 
 ## 下一步
 
-1. T002（v0.2.5）已合并到 `main`；`task/T002` 分支已删除，`main` 已推送。v0.2 的计划任务（T001–T006）至此全部完成。
+1. 让 Codex 审核 T007（目录 D:\\codespace\\ai-dev-kit-mul，分支 task/T007，基准 be17114）。内容很小：doctor 对 `statuses:` 行尾注释的解析和三种 Backlog 配置缺失的提示，见 `docs/ai/tasks/T007.md`。通过后由用户决定合并和推送。
 2. shoot_analysis_can：T003（Antigravity 修订后在第二轮复审）、T005（Antigravity 执行中）由那边的会话处理。
-3. v0.2.6 的小待办（Codex 复审留的两个 P2，不阻塞）：(a) doctor 解析 `statuses:` 后带行尾注释的多行列表（`statuses: # 注释`），现在会误报“读不出”；(b) 文档和提示区分“`backlog/config.yml` 缺失”和“`backlog/` 目录缺失”（`--config-location root` 仍会建空的 `backlog/`）。其余按 `docs/roadmap.md` 的触发条件决定是否做 v0.3。
+3. v0.2.6 的两个 P2 已在 T007 处理。其余按 `docs/roadmap.md` 的触发条件决定是否做 v0.3。
 
 ## 风险与未解决问题
 

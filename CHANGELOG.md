@@ -1,5 +1,10 @@
 # 更新日志
 
+## 0.2.6 — 2026-12-04
+
+- `ai-kit doctor` 的 Backlog 状态检查：`statuses:` 后面带行尾注释（`statuses: # 说明`）的多行列表不再误报“读不出”
+- doctor 区分 Backlog 配置缺失的几种情况：只有 `.backlog/` 没有 `backlog/` 时报错并说明；有 `backlog/` 但没有 `backlog/config.yml` 时警告，配置在根目录 `backlog.config.yml`（`--config-location root`，该选项仍会建空的 `backlog/` 目录）时点明；规划剧本同步说明（来自 T002 复审的两个 P2）
+
 ## 0.2.5 — 2026-12-04
 
 - 与真实 Backlog.md（1.57.4）联调（T002），修了两处：

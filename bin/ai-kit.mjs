@@ -536,7 +536,10 @@ function cmdDoctor(pos) {
     warn('存在 GEMINI.md 但没有转发到 AGENTS.md：Antigravity 会优先读 GEMINI.md');
   for (const f of ['docs/ai/HANDOFF.md', 'docs/ai/playbooks/plan.md', 'docs/ai/playbooks/execute.md', 'docs/ai/playbooks/review.md', 'docs/ai/playbooks/handoff.md'])
     fs.existsSync(path.join(dir, f)) ? ok(f) : bad(`缺少 ${f}`);
-  if (cfg?.tasks === 'backlog' && !fs.existsSync(path.join(dir, 'backlog'))) bad('配置为 backlog 但没有 backlog/ 目录（运行 backlog init）');
+  if (cfg?.tasks === 'backlog' && !fs.existsSync(path.join(dir, 'backlog')))
+    bad(fs.existsSync(path.join(dir, '.backlog'))
+      ? '配置为 backlog，只找到 .backlog/ 目录。ai-kit 目前只认默认的 backlog/ 目录，请改用默认布局（backlog init 时不要改 --backlog-dir）'
+      : '配置为 backlog 但没有 backlog/ 目录（运行 backlog init）');
   if (cfg?.tasks === 'backlog') {
     // 协作协议的状态是 TODO/READY/IN_PROGRESS/REVIEW/CHANGES_REQUESTED/BLOCKED/DONE，Backlog.md 默认只有 To Do/In Progress/Done，
     // 不改 backlog/config.yml 的 statuses，AI 就没法把任务设成 READY / REVIEW（backlog task edit -s READY 会被拒绝）
@@ -552,7 +555,7 @@ function cmdDoctor(pos) {
         const lines = cfgText.split(/\r?\n/);
         const i = lines.findIndex((l) => /^statuses:/.test(l));
         if (i >= 0) {
-          const rest = lines[i].replace(/^statuses:\s*/, '').replace(/\s+#.*$/, '');
+          const rest = lines[i].replace(/^statuses:\s*/, '').replace(/^#.*$|\s+#.*$/, ''); // 键后的行尾注释（statuses: # 说明）不影响读取
           if (rest.startsWith('[') && rest.endsWith(']')) have = rest.slice(1, -1).split(',').map(unq).filter(Boolean); // 单行：[a, b]
           else if (rest === '') { // 多行：每行 - 状态
             have = [];
@@ -560,7 +563,9 @@ function cmdDoctor(pos) {
           }
         }
       }
-      if (cfgText === null) warn('找不到 backlog/config.yml，无法检查状态配置。ai-kit 目前只认默认布局（backlog/ 目录 + folder 配置），.backlog、自定义目录和 --config-location root 都不识别');
+      if (cfgText === null) warn(fs.existsSync(path.join(dir, 'backlog.config.yml'))
+        ? 'backlog/ 目录存在，但配置在根目录的 backlog.config.yml（--config-location root）。ai-kit 目前只认 backlog/config.yml，无法检查状态配置，也不会按这份配置自动编号；请改用默认布局（backlog init 时不要改 --config-location）'
+        : 'backlog/ 目录存在，但没有 backlog/config.yml，无法检查状态配置（还没运行 backlog init，或配置放在了别处）。ai-kit 目前只认默认布局：backlog/ 目录 + backlog/config.yml');
       else if (!have || !have.length) warn('读不出 backlog/config.yml 的 statuses，无法检查状态配置。' + fix);
       else {
         const miss = need.filter((s) => !have.includes(s));

@@ -684,8 +684,23 @@ test('Backlog.md 联调回归：自定义前缀、补零、空项目起点、sta
   assert.ok(warns(std).includes('default_status 是 未设置'));
   // 7. 读不出 statuses / 找不到 config.yml：明确提示，不能静默通过
   assert.ok(warns('project_name: "x"\ndefault_status: "TODO"\n').includes('读不出'));
+  // 键后带行尾注释的多行列表也要读出来（Backlog.md 照常可用），不能误报“读不出”
+  out = warns('statuses: # protocol states\n' + ['TODO', 'READY', 'IN_PROGRESS', 'REVIEW', 'CHANGES_REQUESTED', 'BLOCKED', 'DONE'].map((s) => `  - ${s}\n`).join('') + 'default_status: "TODO"\n');
+  assert.ok(!out.includes('读不出') && !out.includes('statuses 缺少'), out);
+  assert.ok(warns('statuses: # protocol states\n  - To Do\n  - Done\ndefault_status: "TODO"\n').includes('statuses 缺少协议状态'));
+  // 8. 配置缺失要分清：没有 config.yml / 配置在根目录 backlog.config.yml / 只有 .backlog 目录
   fs.rmSync(path.join(d, 'backlog', 'config.yml'));
-  assert.ok(kit(['doctor', d]).stdout.includes('找不到 backlog/config.yml'));
+  out = kit(['doctor', d]).stdout;
+  assert.ok(out.includes('没有 backlog/config.yml') && !out.includes('backlog.config.yml'), out);
+  fs.writeFileSync(path.join(d, 'backlog.config.yml'), 'project_name: "x"\n');
+  out = kit(['doctor', d]).stdout;
+  assert.ok(out.includes('配置在根目录的 backlog.config.yml'), out);
+  const d2 = path.join(tmp, 'bl6');
+  assert.equal(kit(['init', 'bl6', '--tasks', 'backlog']).status, 0);
+  fs.mkdirSync(path.join(d2, '.backlog'));
+  r = kit(['doctor', d2]);
+  assert.notEqual(r.status, 0);
+  assert.ok((r.stdout + r.stderr).includes('只找到 .backlog/ 目录'), r.stdout);
 });
 
 test('Backlog.md 联调回归：从 Markdown 迁移、修改补零后编号以 Backlog 配置为准', () => {
