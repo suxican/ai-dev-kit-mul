@@ -168,7 +168,7 @@ function cmdInit(pos, opt) {
   log('  1. 填写 AGENTS.md 下半部分「项目信息」（技术栈、常用命令最重要），可以让任一 AI 帮你填。');
   if (tasks === 'backlog') {
     log(hasCommand('backlog')
-      ? '  2. 运行 backlog init 初始化任务看板（问到 AI 指令文件时选 MCP 或跳过，AGENTS.md 已经由 ai-kit 维护）。'
+      ? '  2. 运行 backlog init 初始化任务看板（问到 AI 指令文件时选 MCP 或跳过，AGENTS.md 已经由 ai-kit 维护；推荐 backlog init --defaults --integration-mode none），然后把 backlog/config.yml 的 statuses 改成协议状态：["TODO", "READY", "IN_PROGRESS", "REVIEW", "CHANGES_REQUESTED", "BLOCKED", "DONE"]，default_status 设为 "TODO"（ai-kit doctor 会检查）。'
       : '  2. 安装 Backlog.md：npm i -g backlog.md，然后运行 backlog init。');
   } else {
     log('  2. 任务记录在 docs/ai/TASKS.md。以后想换成 Backlog.md：backlog init 后运行 ai-kit update --tasks backlog。');
@@ -218,9 +218,19 @@ function idFromMarkdownName(name) {
   const m = name.match(/^(.+)\.md$/);
   return m && TASK_ID_RE.test(m[1]) ? m[1] : null;
 }
+// Backlog.md 的任务前缀可以自定义（backlog init --task-prefix，只能是字母），文件名是 <前缀>-<数字>[ - 标题].md
 function idFromBacklogName(name) {
-  const m = name.match(/^(task-\d+)(?: - .*)?\.md$/i);
+  const m = name.match(/^([A-Za-z]+-\d+)(?: - .*)?\.md$/);
   return m ? m[1] : null;
+}
+// 读 backlog/config.yml 里的任务前缀和补零位数（读不到就按 Backlog.md 的默认值）
+function backlogSettings(root) {
+  let text = '';
+  try { text = fs.readFileSync(path.join(root, 'backlog', 'config.yml'), 'utf8'); } catch { /* 还没 backlog init */ }
+  const val = (k) => (text.match(new RegExp(`^${k}:\\s*["']?([^"'\\s#]+)`, 'm')) || [])[1];
+  const prefix = /^[A-Za-z]+$/.test(val('task_prefix') || '') ? val('task_prefix').toLowerCase() : 'task';
+  const pad = Number(val('zero_padded_ids'));
+  return { prefix, width: Number.isInteger(pad) && pad > 0 ? pad : 1 };
 }
 const TASK_DIRS = [
   ['docs/ai/tasks', idFromMarkdownName],
@@ -307,7 +317,7 @@ function nextTaskId(root, startSha) {
     groups.set(key, g);
   }
   const best = [...groups.values()].sort((a, b) => b.n - a.n || (a.prefix === 'T' ? -1 : b.prefix === 'T' ? 1 : a.prefix.localeCompare(b.prefix)))[0]
-    || (backlog ? { prefix: 'task-', max: 0n, width: 1 } : { prefix: 'T', max: 0n, width: 3 });
+    || (backlog ? (({ prefix, width }) => ({ prefix: prefix + '-', max: 0n, width }))(backlogSettings(root)) : { prefix: 'T', max: 0n, width: 3 });
   // 占用检查用本地所有分支（小写）：同名，或引用路径冲突（task/T001 与 task/T001/spike 不能同时存在）
   const heads = mustGit(['for-each-ref', '--format=%(refname)', 'refs/heads/'], root, '本地分支').split('\n')
     .filter(Boolean).map((r) => r.slice('refs/heads/'.length).toLowerCase());
@@ -523,6 +533,18 @@ function cmdDoctor(pos) {
   for (const f of ['docs/ai/HANDOFF.md', 'docs/ai/playbooks/plan.md', 'docs/ai/playbooks/execute.md', 'docs/ai/playbooks/review.md', 'docs/ai/playbooks/handoff.md'])
     fs.existsSync(path.join(dir, f)) ? ok(f) : bad(`缺少 ${f}`);
   if (cfg?.tasks === 'backlog' && !fs.existsSync(path.join(dir, 'backlog'))) bad('配置为 backlog 但没有 backlog/ 目录（运行 backlog init）');
+  if (cfg?.tasks === 'backlog') {
+    // 协作协议的状态是 TODO/READY/IN_PROGRESS/REVIEW/CHANGES_REQUESTED/BLOCKED/DONE，Backlog.md 默认只有 To Do/In Progress/Done，
+    // 不改 backlog/config.yml 的 statuses，AI 就没法把任务设成 READY / REVIEW（backlog task edit -s READY 会被拒绝）
+    try {
+      const cfgText = fs.readFileSync(path.join(dir, 'backlog', 'config.yml'), 'utf8');
+      const m = cfgText.match(/^statuses:\s*\[(.*)\]/m);
+      const have = m ? m[1].split(',').map((s) => s.trim().replace(/^["']|["']$/g, '').toUpperCase()) : null;
+      const need = ['TODO', 'READY', 'IN_PROGRESS', 'REVIEW', 'CHANGES_REQUESTED', 'BLOCKED', 'DONE'];
+      if (have && need.some((s) => !have.includes(s)))
+        warn('backlog/config.yml 的 statuses 缺少协议状态：' + need.filter((s) => !have.includes(s)).join('、') + '。请改成 statuses: ["TODO", "READY", "IN_PROGRESS", "REVIEW", "CHANGES_REQUESTED", "BLOCKED", "DONE"]，并把 default_status 设为 "TODO"');
+    } catch { /* 没有 config.yml：上面已经报过缺 backlog/ */ }
+  }
 
   log('\nGit');
   const inRepo = git(['rev-parse', '--is-inside-work-tree'], dir).code === 0;

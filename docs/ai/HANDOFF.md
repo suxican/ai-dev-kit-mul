@@ -4,19 +4,19 @@
 
 - **更新时间**：2026-12-04
 - **更新者**（工具/模型）：Claude Code / Sonnet 5.5
-- **当前分支**：main
+- **当前分支**：task/T002
 
 ## 当前任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T001 | Windows 实测 ai-kit 全部命令（v0.2.4） | DONE，已合并到 main（2872a60） | Claude Code | task/T001（已删除） |
+| T002 | Backlog.md 联调（v0.2.5） | REVIEW | Claude Code | task/T002 |
 
 ## 下一步
 
-1. T001（v0.2.4）已合并到本地 `main`，尚未推送；`task/T001` 分支已删除。之后可在 shoot_analysis_can 升级到 v0.2.4（只有未知命令退出码变化，无剧本变化）。
+1. 让 Codex 审核 T002（目录 D:\codespace\ai-dev-kit-mul，分支 task/T002，基准 57c33ea）。重点：`docs/ai/tasks/T002.md` 的联调记录、`bin/ai-kit.mjs` 的 `idFromBacklogName` / `backlogSettings` / doctor 的 statuses 检查、新增的“Backlog.md 联调回归”测试。Codex 如能装 Backlog.md（`npm i -g backlog.md`）可自己复验。通过后由用户决定合并和推送。
 2. shoot_analysis_can：T003（Antigravity 修订后在第二轮复审）、T005（Antigravity 执行中）由那边的会话处理。
-3. v0.2 剩余：T002 Backlog.md 与真实 `backlog init` 联调（需要安装 Backlog.md）。
+3. v0.2 的待办全部做完（T001、T002 合并后）。后续按 `docs/roadmap.md` 的触发条件决定是否做 v0.3。
 
 ## 风险与未解决问题
 

@@ -635,5 +635,44 @@ test('task new 不写 ID：Backlog.md 模式用 task-N', () => {
   assert.ok(!r.stdout.includes('还没有任务记录'), 'Backlog 模式的任务记录由 backlog 管，不提示登记总表');
 });
 
+// 真实 backlog init（1.57.4）联调发现：任务前缀可自定义（backlog init --task-prefix ops --zero-padded-ids 3，
+// 卡片是 ops-001 - 标题.md，ID 为 OPS-001），statuses 默认只有 To Do / In Progress / Done。
+test('Backlog.md 联调回归：自定义前缀、补零、空项目起点、statuses 体检', () => {
+  const mkBl = (name, cfgYaml, files) => {
+    const d = path.join(tmp, name);
+    fs.mkdirSync(path.join(d, 'backlog', 'tasks'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'backlog', 'config.yml'), cfgYaml);
+    for (const f of files) fs.writeFileSync(path.join(d, 'backlog', 'tasks', f), 'x');
+    assert.equal(kit(['init', name, '--tasks', 'backlog']).status, 0);
+    const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
+    g(['add', '-A']); g(['commit', '-qm', 'init']);
+    return d;
+  };
+  const std = 'statuses: ["TODO", "READY", "IN_PROGRESS", "REVIEW", "CHANGES_REQUESTED", "BLOCKED", "DONE"]\n';
+  // 1. 已有自定义前缀的卡片：继续用这个前缀（旧实现只认 task-N，会得到 task-1）
+  let d = mkBl('bl1', 'task_prefix: "ops"\nzero_padded_ids: 3\n' + std, ['ops-001 - 卡片.md']);
+  let r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：ops-002'), r.stdout);
+  // 2. 还没有卡片的空项目：用 config.yml 的前缀和补零位数
+  d = mkBl('bl2', 'task_prefix: "ops"\nzero_padded_ids: 3\n' + std, []);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：ops-001'), r.stdout);
+  // 3. 没有 config.yml 时仍是默认的 task-1
+  d = path.join(tmp, 'bl3');
+  assert.equal(kit(['init', 'bl3', '--tasks', 'backlog']).status, 0);
+  git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '-A'], d); git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'i'], d);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：task-1'), r.stdout);
+  // 4. doctor：statuses 还是 Backlog.md 默认值时警告（AI 没法把任务设成 READY / REVIEW），改成协议状态后不再警告
+  d = mkBl('bl4', 'statuses: ["To Do", "In Progress", "Done"]\n', []);
+  r = kit(['doctor', d]);
+  assert.ok((r.stdout + r.stderr).includes('statuses 缺少协议状态'), r.stdout);
+  fs.writeFileSync(path.join(d, 'backlog', 'config.yml'), std);
+  r = kit(['doctor', d]);
+  assert.ok(!(r.stdout + r.stderr).includes('statuses 缺少协议状态'), r.stdout);
+});
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n全部 ${passed} 项通过`);
