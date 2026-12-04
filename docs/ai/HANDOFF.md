@@ -3,18 +3,18 @@
 > 每次会话结束时**覆盖写**本文件，只保留最新状态。历史看 git log 和任务记录。
 
 - **更新时间**：2026-12-04
-- **更新者**（工具/模型）：Codex / GPT-6
-- **当前分支**：task/T002
+- **更新者**（工具/模型）：Claude Code / Sonnet 5.5
+- **当前分支**：main
 
 ## 当前任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T002 | Backlog.md 联调（v0.2.5） | DONE，待合并决定 | Claude Code | task/T002 |
+| T002 | Backlog.md 联调（v0.2.5） | DONE，已合并到 main | Claude Code | task/T002（待删除） |
 
 ## 下一步
 
-1. T002 已通过 Codex 复审。实现提交 `0e6a339` 与复审记录均在 `task/T002`。待用户决定是否合并到 `main` 和推送。
+1. T002（v0.2.5）已合并到本地 `main`，尚未推送；`task/T002` 分支待用户授权后删除。v0.2 的计划任务（T001–T006）至此全部完成。
 2. shoot_analysis_can：T003（Antigravity 修订后在第二轮复审）、T005（Antigravity 执行中）由那边的会话处理。
 3. T001 已合并到 `main`。T002 合并后，按 `docs/roadmap.md` 判断是否做 v0.3。
 
