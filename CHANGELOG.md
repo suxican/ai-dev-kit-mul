@@ -1,5 +1,10 @@
 # 更新日志
 
+## 0.2.4 — 2026-12-04
+
+- 未知命令（如 `ai-kit nosuchcmd`）现在报错并退出码 2，之前只打印帮助却返回 0，脚本和 AI 工具会误以为命令成功（Windows 实测 T001 发现）；无参数、`help`、`-h`、`--help` 仍退出 0
+- 新增 `test/windows-smoke.ps1`：在 PowerShell 里通过全局 `ai-kit`（`npm link`）跑 init / update / doctor / task 全流程，路径含空格和中文，23 项检查
+
 ## 0.2.3 — 2026-12-04
 
 - 规划剧本新增「用户只用一句话要求创建任务」：Markdown 模式先运行 `ai-kit task new` 自动分配 ID，进入任务目录再登记并提交；`--no-worktree` 有未提交改动时先提交或 `git stash`；Backlog.md 项目不要先用 ai-kit 取号，先建任务卡、提交，再用卡片 ID 运行 `ai-kit task new <ID>`；READY 要在任务目录里改并提交；明确告诉用户任务 ID、分支和目录。自动编号只适用于 Markdown 任务模式（来自真实使用：在对话里说一句话即可创建任务）

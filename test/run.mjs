@@ -17,6 +17,15 @@ const test = (name, fn) => { fn(); passed++; console.log('  ✔ ' + name); };
 
 console.log('ai-kit 测试，临时目录：' + tmp);
 
+test('命令行入口：无参数和 --help 退出 0，未知命令退出非零', () => {
+  assert.equal(kit([]).status, 0);
+  assert.equal(kit(['--help']).status, 0);
+  assert.equal(kit(['--version']).status, 0);
+  const r = kit(['nosuchcmd']);
+  assert.equal(r.status, 2, '未知命令不能当成功退出（脚本和 AI 会误以为命令执行了）');
+  assert.ok(r.stderr.includes('未知命令：nosuchcmd'), r.stderr);
+});
+
 test('init 新项目：生成全部文件并 git init', () => {
   const r = kit(['init', 'app']);
   assert.equal(r.status, 0, r.stderr);
