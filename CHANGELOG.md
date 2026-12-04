@@ -3,7 +3,7 @@
 ## 0.2.4 — 2026-12-04
 
 - 未知命令（如 `ai-kit nosuchcmd`）现在报错并退出码 2，之前只打印帮助却返回 0，脚本和 AI 工具会误以为命令成功（Windows 实测 T001 发现）；无参数、`help`、`-h`、`--help` 仍退出 0
-- 新增 `test/windows-smoke.ps1`：在 PowerShell 里通过全局 `ai-kit`（`npm link`）跑 init / update / doctor / task 全流程，路径含空格和中文，23 项检查
+- 新增 `test/windows-smoke.ps1`：在 PowerShell 里通过全局 `ai-kit`（`npm link`）跑 init / update / doctor / task 全流程，路径含空格和中文，25 项检查；每次在唯一的临时目录里运行，任一检查失败时退出码为 1
 
 ## 0.2.3 — 2026-12-04
 

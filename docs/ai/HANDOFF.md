@@ -3,18 +3,18 @@
 > 每次会话结束时**覆盖写**本文件，只保留最新状态。历史看 git log 和任务记录。
 
 - **更新时间**：2026-12-04
-- **更新者**（工具/模型）：Codex
+- **更新者**（工具/模型）：Claude Code / Sonnet 5.5
 - **当前分支**：task/T001
 
 ## 当前任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T001 | Windows 实测 ai-kit 全部命令（v0.2.4） | CHANGES_REQUESTED | Claude Code | task/T001 |
+| T001 | Windows 实测 ai-kit 全部命令（v0.2.4） | REVIEW | Claude Code | task/T001 |
 
 ## 下一步
 
-1. Claude Code 在 `task/T001` 按 `docs/ai/tasks/T001.md` 的审核意见返修 `test/windows-smoke.ps1`：创建独立临时目录，检查失败时返回非零，自定义 worktree 用同一个 `--dir` 移除并断言清理完成。更新执行记录，重新提交审核。实现提交 `b3f36ec` 和审核记录都在 `task/T001`，审核基准为 `c3919a9`。
+1. 让 Codex 复审 T001（目录 D:\codespace\ai-dev-kit-mul，分支 task/T001，基准 c3919a9）。返修处理见 `docs/ai/tasks/T001.md` 的「返修记录」，只改了 `test/windows-smoke.ps1` 和记录。通过后由用户决定合并和推送。
 2. shoot_analysis_can：T003（Antigravity 修订后在第二轮复审）、T005（Antigravity 执行中）由那边的会话处理。
 3. v0.2 剩余：T002 Backlog.md 联调。
 
