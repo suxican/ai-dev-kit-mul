@@ -52,7 +52,7 @@ ai-kit doctor
 |---|---|
 | `ai-kit init [目录] [--tasks auto\|markdown\|backlog] [--gemini]` | 安装协作协议。已有 AGENTS.md / CLAUDE.md 会合并，不会覆盖 |
 | `ai-kit update [目录]` | 升级到新版协议：只替换 kit 管理的区块和剧本，项目自己的内容不动 |
-| `ai-kit task new <ID>` | 为任务创建独立 worktree（`../<项目>-<ID>`，分支 `task/<ID>`），多个工具可并行开发；加 `--no-worktree` 则只建分支并在当前目录切过去（串行、项目很大时用） |
+| `ai-kit task new [ID]` | ID 可省略，自动编号并在创建成功后告诉你；为任务创建独立 worktree（`../<项目>-<ID>`，分支 `task/<ID>`），多个工具可并行开发；加 `--no-worktree` 则只建分支并在当前目录切过去（串行、项目很大时用） |
 | `ai-kit task list` / `task remove <ID>` | 查看 / 移除任务 worktree |
 | `ai-kit doctor [目录]` | 检查项目文件、Git 状态、本机装了哪些 AI 工具 |
 

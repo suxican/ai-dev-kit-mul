@@ -60,7 +60,8 @@ function write(p, content) {
 }
 
 function run(cmd, args, cwd) {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', shell: false });
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', shell: false, maxBuffer: 512 * 1024 * 1024 });
+  if (r.error) return { code: 1, out: '', err: `${cmd} 执行失败：${r.error.message}` };
   return { code: r.status ?? 1, out: (r.stdout || '').trim(), err: (r.stderr || '').trim() };
 }
 const git = (args, cwd) => run('git', args, cwd);
@@ -198,11 +199,138 @@ function repoRoot(dir) {
   return path.resolve(r.out);
 }
 
+// ---------- 任务编号 ----------
+// 规则（task new 不写 ID 时用）：
+// 1. 分别按各来源的规则提取“规范 ID”，再对 ID 去重（同一个任务出现在总表、详情文件、分支里只算一个；
+//    不区分大小写，和下面的占用检查一致：Windows 上 task/t001 与 task/T001 是同一个引用）：
+//    - docs/ai/TASKS.md 第一列；docs/ai/tasks/<ID>.md；
+//    - Backlog.md 的 task-N.md / task-N - 标题.md（backlog/tasks、completed、archive/tasks）；
+//    - task/<ID> 分支和标签（含已合并未删的）。只认文件，不认目录和别的扩展名；
+//    - 除了工作目录，还要看新分支起点那个提交里的记录（--base 指向别的分支时，那边已登记的编号也不能重用）。
+// 2. 取 ID 个数最多的前缀（并列时 T 优先），该前缀里最大数字 +1，位数与已有的一致；数字用 BigInt。
+// 3. 候选编号被占用就继续往后找：已有同名分支，或者引用路径冲突（已有 task/T001/spike 时不能再建 task/T001，
+//    反过来也一样），都按不分大小写比较。
+// 读取任何来源失败（不是“不存在”）就停下报错，不能静默跳过，否则会重用已登记的编号。
+// 已删除且没有任何记录的编号无从得知，所以任务记录不要删，状态用 DONE/BLOCKED 表示。
+const TASK_ID_RE = /^([A-Za-z_.-]*?)(\d+)$/; // 前缀 + 数字，整个字符串都要匹配
+
+function idFromMarkdownName(name) {
+  const m = name.match(/^(.+)\.md$/);
+  return m && TASK_ID_RE.test(m[1]) ? m[1] : null;
+}
+function idFromBacklogName(name) {
+  const m = name.match(/^(task-\d+)(?: - .*)?\.md$/i);
+  return m ? m[1] : null;
+}
+const TASK_DIRS = [
+  ['docs/ai/tasks', idFromMarkdownName],
+  ['backlog/tasks', idFromBacklogName],
+  ['backlog/completed', idFromBacklogName],
+  ['backlog/archive/tasks', idFromBacklogName],
+];
+
+// 读 git 输出，失败就停下：区分“记录不存在”（调用方先判断）和“读取失败”
+function mustGit(args, root, what) {
+  const r = git(args, root);
+  if (r.code !== 0) die(`自动编号时读取${what}失败，为避免重用已登记的编号，已停止：\n${r.err}`);
+  return r.out;
+}
+
+function collectTaskIds(root, startSha) {
+  const ids = new Map(); // 小写 → 规范 ID（有大写字母的写法优先）
+  const add = (id) => {
+    const key = id.toLowerCase();
+    if (!ids.has(key) || (id !== key && ids.get(key) === key)) ids.set(key, id);
+  };
+  const addTable = (text) => {
+    for (const l of text.split(/\r?\n/)) {
+      const m = l.match(/^\|\s*([\w.-]+)\s*\|/);
+      if (m && TASK_ID_RE.test(m[1])) add(m[1]);
+    }
+  };
+  const addNames = (names, fn) => {
+    for (const n of names) {
+      const id = fn(n);
+      if (id) add(id);
+    }
+  };
+  const stat = (p) => {
+    try { return fs.statSync(p); } catch (e) {
+      if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null;
+      die(`自动编号时读取 ${p} 失败，已停止：${e.message}`);
+    }
+  };
+  // 工作目录：只认真正的文件 / 目录，同名的普通文件不当目录扫
+  const table = path.join(root, 'docs/ai/TASKS.md');
+  if (stat(table)?.isFile()) addTable(read(table));
+  for (const [d, fn] of TASK_DIRS) {
+    const abs = path.join(root, d);
+    if (!stat(abs)?.isDirectory()) continue;
+    try {
+      addNames(fs.readdirSync(abs, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name), fn);
+    } catch (e) { die(`自动编号时读取 ${abs} 失败，已停止：${e.message}`); }
+  }
+  // 新分支的起点提交
+  if (startSha) {
+    const listed = mustGit(['ls-tree', startSha, '--', 'docs/ai/TASKS.md'], root, '起点提交里的任务总表');
+    if (listed) addTable(mustGit(['show', `${startSha}:docs/ai/TASKS.md`], root, '起点提交里的任务总表'));
+    for (const [d, fn] of TASK_DIRS) {
+      const out = mustGit(['-c', 'core.quotepath=false', 'ls-tree', startSha, `${d}/`], root, `起点提交里的 ${d}`);
+      const files = out.split('\n').map((l) => l.match(/^\d+ blob \w+\t(.+)$/)).filter(Boolean).map((m) => path.posix.basename(m[1]));
+      addNames(files, fn);
+    }
+  }
+  // 分支和标签：用完整引用名，避免 task/T001 同时是分支和标签时被缩写成 heads/task/T001
+  for (const kind of ['heads', 'tags']) {
+    const base = `refs/${kind}/task/`;
+    for (const ref of mustGit(['for-each-ref', '--format=%(refname)', base], root, '任务分支和标签').split('\n')) {
+      const id = ref.startsWith(base) ? ref.slice(base.length) : '';
+      if (TASK_ID_RE.test(id)) add(id);
+    }
+  }
+  return [...ids.values()];
+}
+
+function nextTaskId(root, startSha) {
+  const backlog = loadConfig(root)?.tasks === 'backlog';
+  const ids = collectTaskIds(root, startSha);
+  const groups = new Map(); // 前缀（小写）→ { prefix, n: ID 个数, max: BigInt, width }
+  for (const id of ids) {
+    const [, prefix, digits] = id.match(TASK_ID_RE);
+    const key = prefix.toLowerCase();
+    const g = groups.get(key) || { prefix, n: 0, max: 0n, width: 0 };
+    if (key === 't') g.prefix = 'T'; // T / t 视为同一个前缀，统一用大写
+    else if (prefix !== key && g.prefix === key) g.prefix = prefix; // 有大写字母的写法优先
+    g.n++;
+    if (BigInt(digits) > g.max) g.max = BigInt(digits);
+    g.width = Math.max(g.width, digits.length);
+    groups.set(key, g);
+  }
+  const best = [...groups.values()].sort((a, b) => b.n - a.n || (a.prefix === 'T' ? -1 : b.prefix === 'T' ? 1 : a.prefix.localeCompare(b.prefix)))[0]
+    || (backlog ? { prefix: 'task-', max: 0n, width: 1 } : { prefix: 'T', max: 0n, width: 3 });
+  // 占用检查用本地所有分支（小写）：同名，或引用路径冲突（task/T001 与 task/T001/spike 不能同时存在）
+  const heads = mustGit(['for-each-ref', '--format=%(refname)', 'refs/heads/'], root, '本地分支').split('\n')
+    .filter(Boolean).map((r) => r.slice('refs/heads/'.length).toLowerCase());
+  if (heads.includes('task')) die('已有一个名为 task 的分支，它会让所有 task/<ID> 分支都无法创建。请先重命名或删除它（git branch -m task <新名字>）。');
+  const taken = new Set(ids.map((s) => s.toLowerCase()));
+  const clash = (cand) => {
+    const b = `task/${cand}`.toLowerCase();
+    return taken.has(cand.toLowerCase()) || heads.some((h) => h === b || h.startsWith(`${b}/`) || b.startsWith(`${h}/`));
+  };
+  let n = best.max + 1n;
+  for (;;) {
+    const cand = best.prefix + String(n).padStart(best.width, '0');
+    if (!clash(cand)) return cand;
+    n += 1n;
+  }
+}
+
 function cmdTask(pos, opt) {
   const noWorktree = opt['no-worktree'] !== undefined;
   // `task new --no-worktree T004` 时，parseArgs 会把 T004 当成选项的值，这里还原
   if (typeof opt['no-worktree'] === 'string' && pos.length < 2) pos.push(opt['no-worktree']);
-  const [sub, id] = pos;
+  const [sub] = pos;
+  let id = pos[1];
   for (const k of ['dir', 'base']) {
     if (opt[k] !== undefined && (typeof opt[k] !== 'string' || !opt[k])) die(`--${k} 需要一个值，例如 --${k}=<值>`);
   }
@@ -215,6 +343,28 @@ function cmdTask(pos, opt) {
     log(git(['worktree', 'list'], root).out);
     return;
   }
+  // 新分支的实际起点：--base，否则是当前所在分支（游离 HEAD 时是 HEAD）。已有分支的起点未知。
+  // 基准固定成提交号：HEAD、HEAD~1 这类相对引用在任务 worktree 里会重新解析，审核范围就错了。
+  // 短名同时是本地分支和标签时（如标签 main + 分支 main），git 默认解析成标签，会从错误的提交切出，
+  // 还会漏掉分支上已登记的编号。所以只对“分支短名”套用分支优先：存在同名本地分支就用 refs/heads/<名字>。
+  // 用户明确写的完整引用（refs/…、heads/…、tags/…）、完整提交号（40/64 位十六进制，git 自己也是对象 ID 优先）、
+  // HEAD、HEAD~1 这类表达式都原样解析，不能被一个碰巧同名的本地分支覆盖。
+  const resolveRef = (ref) => {
+    const explicit = ref === 'HEAD' || /^(refs|heads|tags|remotes)\//.test(ref) || /^([0-9a-f]{40}|[0-9a-f]{64})$/i.test(ref);
+    const isBranch = !explicit && git(['show-ref', '--verify', '--quiet', `refs/heads/${ref}`], root).code === 0;
+    return git(['rev-parse', '--verify', `${isBranch ? `refs/heads/${ref}` : ref}^{commit}`], root);
+  };
+  const startRef = opt.base || git(['branch', '--show-current'], root).out || 'HEAD'; // 只用于显示
+  const startSpec = opt.base || 'HEAD'; // 真正解析的引用：默认直接用 HEAD，同名标签不会替换当前分支
+  let startSha = null;
+  // task new 不写 ID 时自动编号。要先解析起点：起点提交里已登记的编号也不能重用
+  const auto = !id && sub === 'new';
+  if (auto) {
+    if (git(['rev-parse', '--verify', 'HEAD'], root).code !== 0) die('仓库还没有任何提交，请先提交一次');
+    startSha = resolveRef(startSpec);
+    if (startSha.code !== 0) die(`无法解析基准 ${startRef}：${startSha.err}`);
+    id = nextTaskId(root, startSha.out);
+  }
   if (!id) die(`用法：ai-kit task ${sub} <任务ID>`);
   if (!/^[\w.-]+$/.test(id)) die('任务 ID 只能包含字母、数字、. _ -');
   const wt = path.resolve(opt.dir || path.join(root, '..', `${name}-${id}`));
@@ -223,27 +373,46 @@ function cmdTask(pos, opt) {
   if (sub === 'new') {
     if (git(['rev-parse', '--verify', 'HEAD'], root).code !== 0) die('仓库还没有任何提交，请先提交一次');
     if (!noWorktree && fs.existsSync(wt)) die(`${wt} 已存在`);
-    const exists = git(['rev-parse', '--verify', branch], root).code === 0;
-    // 新分支的实际起点：--base，否则是当前所在分支（游离 HEAD 时是 HEAD）。已有分支的起点未知。
-    // 基准固定成提交号：HEAD、HEAD~1 这类相对引用在任务 worktree 里会重新解析，审核范围就错了。
-    const startRef = opt.base || git(['branch', '--show-current'], root).out || 'HEAD';
-    const startSha = exists ? null : git(['rev-parse', '--verify', `${startRef}^{commit}`], root);
+    // 用完整引用名判断分支是否存在：同名标签（task/T001 既是标签又是分支）不能让 rev-parse 缩写出错
+    const exists = git(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], root).code === 0;
+    // 自动编号绝不能落到“切进已有分支”的路径上，否则会把已有任务报成新分配的
+    if (auto && exists) die(`自动分配的 ID ${id} 已被分支 ${branch} 占用，请手动指定 ID`);
+    if (!exists && !startSha) startSha = resolveRef(startSpec);
     if (startSha && startSha.code !== 0) die(`无法解析基准 ${startRef}：${startSha.err}`);
     const dirty = noWorktree ? git(['status', '--porcelain', '--untracked-files=no'], root).out : '';
     if (dirty) die('工作区有未提交的修改，切换分支会把它们带进任务分支。请先提交或暂存，再重试。');
     const here = noWorktree ? git(['branch', '--show-current'], root).out : '';
+    // 新分支先用 git update-ref 按提交号建好，再检出：git switch -c / worktree add -b / branch 的起点会先按引用名解析，
+    // 碰巧有本地分支叫这个提交号时会被它覆盖；update-ref 的新值只按对象 ID 解析。
+    if (!exists) {
+      const mk = git(['update-ref', '-m', 'ai-kit task new', `refs/heads/${branch}`, startSha.out, ''], root); // 末尾的空串表示该分支此前必须不存在
+      if (mk.code !== 0) die(mk.err);
+    }
     const args = noWorktree
-      ? (exists ? ['switch', '--no-overwrite-ignore', branch] : ['switch', '--no-overwrite-ignore', '-c', branch, startSha.out])
-      : (exists ? ['worktree', 'add', wt, branch] : ['worktree', 'add', '-b', branch, wt, startSha.out]);
+      ? ['switch', '--no-overwrite-ignore', branch]
+      : ['worktree', 'add', wt, branch];
     const r = here === branch ? { code: 0 } : git(args, root);
     if (r.code !== 0) {
-      if (!noWorktree) die(r.err);
+      if (!noWorktree) {
+        // git 返回非零不等于 worktree 没建成（post-checkout 钩子失败时 worktree 已登记并检出了这个分支）。
+        // 分支已被某个 worktree 检出就绝不能删，否则 worktree 会停在已删除的分支上；没被检出才撤掉刚建的分支，并按旧值删除。
+        // 找出占用这个分支的 worktree 的注册目录，和本次请求的目录比较：一致才说明是本次建成的
+        const norm = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+        let holder = null, cur = null;
+        for (const l of git(['worktree', 'list', '--porcelain'], root).out.split(/\r?\n/)) {
+          if (l.startsWith('worktree ')) cur = l.slice(9).trim();
+          else if (l.trim() === `branch refs/heads/${branch}`) holder = cur;
+        }
+        if (holder && norm(holder) !== norm(wt)) die(`分支 ${branch} 已被另一个 worktree 检出：${holder}。本次请求的目录 ${wt} 没有创建。\n${r.err}`); // 保留已检出的分支
+        if (holder) die(`git 返回了错误，但 worktree 已建成并检出了 ${branch}（常见原因是 post-checkout 钩子失败）。目录：${wt}。请到该目录运行 git status 检查，任务可以继续；不想要时用 ai-kit task remove 移除。\n${r.err}`);
+        if (!exists) git(['update-ref', '-d', `refs/heads/${branch}`, startSha.out], root); // 刚建的分支，worktree 没建成就撤掉，免得留下半成品
+        die(r.err);
+      }
       // git 返回非零不等于没动：post-checkout 钩子失败时分支已切过去；更新 HEAD 失败时分支没变，但文件和暂存区可能已经改了。
       // 所以只报告能核实的分支状态和 git 的原始错误，不对工作区做任何“没改动”的保证，让用户自己看 git status。
       const now = git(['branch', '--show-current'], root).out;
-      const branchExists = git(['rev-parse', '--verify', branch], root).code === 0;
       if (now === branch) die(`git 返回了错误，但已经切换到 ${branch}（文件也已更新）。常见原因是 post-checkout 钩子失败。请运行 git status 检查当前状态：\n${r.err}`);
-      if (!exists && branchExists) die(`git 返回了错误，分支 ${branch} 已创建但没有切换过去，当前在 ${now || '游离 HEAD'}。请运行 git status 检查工作区和暂存区：\n${r.err}`);
+      if (!exists) git(['update-ref', '-d', `refs/heads/${branch}`], root); // 没切过去，就撤掉刚建的分支，保持和 git switch -c 一样不留半成品
       die(`切换到 ${branch} 失败，当前分支仍是 ${now || '游离 HEAD'}。工作区和暂存区是否已被部分改动无法确认（被 git 忽略的本地文件与目标分支冲突时 git 会拒绝覆盖；更新 HEAD 失败时文件可能已经变了），请先运行 git status 检查：\n${r.err}`);
     }
     if (noWorktree) {
@@ -253,6 +422,7 @@ function cmdTask(pos, opt) {
       log(c.ok(`✔ 任务 ${id} 的工作区已就绪`));
       log(`  目录：${wt}`);
     }
+    log(c.ok(`  任务 ID：${id}`) + c.dim(auto ? '（自动分配）' : ''));
     log(`  分支：${branch}${exists ? '（已存在，直接检出）' : ''}`);
     const where = noWorktree ? root : wt;
     log('\n用要分配的 AI 工具打开这个目录，然后说：');
@@ -261,6 +431,8 @@ function cmdTask(pos, opt) {
       ? `  审核：「读 AGENTS.md，按审核剧本审核任务 ${id}（目录 ${where}，分支 ${branch}，基准以任务记录为准）」`
       : `  审核：「读 AGENTS.md，按审核剧本审核任务 ${id}（目录 ${where}，分支 ${branch}，基准 ${startSha.out.slice(0, 12)}，即创建时的 ${startRef}）」`);
     if (exists) log(c.dim('  该分支已存在，创建它时的起点无法确定：请在任务记录里写明基准，或让审核者向你确认。'));
+    if (auto && loadConfig(root)?.tasks === 'markdown')
+      log(c.dim(`提示：${id} 是新编号，还没有任务记录。请在 docs/ai/TASKS.md 登记，并新建 docs/ai/tasks/${id}.md（模板 T000-template.md）。`));
     if (noWorktree) log(c.dim(`提示：这个目录现在停在 ${branch}，同一时间只能做这一个任务；做完提交后用 git switch 切回主分支。`));
     else log(c.dim('提示：worktree 之间不会同步未提交的文件，任务记录和 HANDOFF 也要提交后才能被其他工作区看到。'));
   } else if (sub === 'remove') {
@@ -389,8 +561,8 @@ function help() {
         把协作协议装进项目（默认当前目录；目录不存在会新建并 git init）
   ai-kit update [目录] [--tasks markdown|backlog] [--gemini]
         升级到当前 kit 版本：只替换 kit 管理的区块和剧本，不动项目自己的内容
-  ai-kit task new <ID> [--base 分支] [--dir 路径] [--no-worktree]
-        为任务创建独立 worktree（默认 ../<项目名>-<ID>，分支 task/<ID>）
+  ai-kit task new [ID] [--base 分支] [--dir 路径] [--no-worktree]
+        为任务创建独立 worktree（默认 ../<项目名>-<ID>，分支 task/<ID>）。不写 ID 则自动编号（同一前缀最大数字 +1，创建成功后告诉你分配的 ID）
         --no-worktree：不建目录，只建分支并在当前目录切过去（任务串行、项目文件很大时用；工作区要干净）
   ai-kit task list | ai-kit task remove <ID>
   ai-kit doctor [目录]

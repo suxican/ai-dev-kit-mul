@@ -296,7 +296,32 @@ test('--no-worktree 回归：不覆盖被忽略的本地文件、选项校验', 
     g(['switch', '-q', 'main']);
     g(['branch', '-D', 'hook-probe']);
   }
-  fs.rmSync(hook);
+  // worktree 模式的钩子失败：worktree 已登记并检出分支，不能把分支删掉，HEAD 必须仍然有效
+  fs.writeFileSync(hook, '#!/bin/sh' + String.fromCharCode(10) + 'exit 42' + String.fromCharCode(10));
+  fs.chmodSync(hook, 0o755);
+  const probe2 = g(['switch', '-qc', 'hook-probe2']);
+  g(['switch', '-q', 'main']);
+  g(['branch', '-D', 'hook-probe2']);
+  if (probe2.status !== 0) {
+    r = kit(['task', 'new', 'T307'], d);
+    assert.notEqual(r.status, 0, '钩子失败时应返回非零');
+    assert.equal(g(['show-ref', '--verify', '--quiet', 'refs/heads/task/T307']).status, 0, '分支不能被删');
+    const wt307 = path.resolve(d, '..', path.basename(d) + '-T307');
+    assert.ok(g(['worktree', 'list', '--porcelain']).stdout.includes('branch refs/heads/task/T307'), 'worktree 仍已登记');
+    assert.equal(spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: wt307 }).status, 0, 'worktree 的 HEAD 必须有效');
+    assert.ok((r.stderr + r.stdout).includes('worktree 已建成'), r.stderr + r.stdout);
+    fs.rmSync(hook);
+    // 分支已被另一 worktree 检出：再用 --dir 指向别的目录，必须报占用路径，不能说“已建成”，且不创建目录、不删分支
+    const other = path.join(path.dirname(d), path.basename(d) + '-other');
+    r = kit(['task', 'new', 'T307', '--dir', other], d);
+    assert.notEqual(r.status, 0);
+    assert.ok(!(r.stderr + r.stdout).includes('worktree 已建成'), r.stderr + r.stdout);
+    assert.ok((r.stderr + r.stdout).includes('已被另一个 worktree 检出'), r.stderr + r.stdout);
+    assert.ok(!fs.existsSync(other), '没建成的目录不应存在');
+    assert.equal(g(['show-ref', '--verify', '--quiet', 'refs/heads/task/T307']).status, 0, '分支仍在');
+    g(['worktree', 'remove', '--force', wt307]);
+  }
+  if (fs.existsSync(hook)) fs.rmSync(hook);
 
   // 更新 HEAD 失败（另一个 git 进程持有 HEAD.lock）：分支没变，但文件和暂存区可能已被改成目标分支的内容。
   // 提示不能保证“没改动”，要让用户去看 git status。
@@ -317,6 +342,278 @@ test('--no-worktree 回归：不覆盖被忽略的本地文件、选项校验', 
   assert.ok(out.includes('git status'), '应提示检查 git status：' + out);
   assert.ok(!out.includes('未做任何改动'), '不能保证没有改动：' + out);
   g(['reset', '-q', '--hard', 'main']);
+});
+
+test('task new 不写 ID：自动编号并告诉用户', () => {
+  const d = path.join(tmp, 'auto');
+  assert.equal(kit(['init', 'auto']).status, 0);
+  const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
+  g(['add', '-A']); g(['commit', '-qm', 'init']); g(['branch', '-M', 'main']);
+  const branch = () => g(['branch', '--show-current']).stdout.trim();
+
+  // 没有任何任务时从 T001 开始；只有模板 T000 不算已用
+  let r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branch(), 'task/T001');
+  assert.ok(r.stdout.includes('任务 ID：T001') && r.stdout.includes('自动分配'), r.stdout);
+  assert.ok(r.stdout.includes('还没有任务记录') && r.stdout.includes('docs/ai/TASKS.md'), r.stdout);
+
+  // 再来一个：已有 task/T001 分支（还没登记到总表）也要避开
+  g(['switch', '-q', 'main']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：T002'), r.stdout);
+  assert.equal(branch(), 'task/T002');
+
+  // 手动指定的大编号之后继续递增；总表和详情文件里登记的也算
+  g(['switch', '-q', 'main']);
+  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| T009 | x | DONE | 无 | x | | |' + String.fromCharCode(10));
+  g(['commit', '-qam', 'docs(T009): row']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：T010'), '位数与已有一致，T009 之后是 T010：' + r.stdout);
+  g(['switch', '-q', 'main']);
+
+  // 显式指定 ID 不受影响，也不标“自动分配”
+  r = kit(['task', 'new', 'T050', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：T050') && !r.stdout.includes('自动分配'), r.stdout);
+  g(['switch', '-q', 'main']);
+
+  // worktree 模式同样支持自动编号（T050 是 branch，已用）
+  r = kit(['task', 'new'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T051') && r.stdout.includes('自动分配'), r.stdout);
+  assert.ok(exists(tmp, 'auto-T051'), '应创建对应的 worktree');
+  assert.notEqual(kit(['task', 'remove'], d).status, 0, 'remove 仍然必须写 ID');
+
+  // 其他前缀：项目自己用 OPS- 编号时沿用
+  const e = path.join(tmp, 'auto2');
+  assert.equal(kit(['init', 'auto2']).status, 0);
+  const g2 = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], e);
+  g2(['add', '-A']); g2(['commit', '-qm', 'init']);
+  fs.appendFileSync(path.join(e, 'docs/ai/TASKS.md'), ['| OPS-7 | x | DONE | 无 | x | | |', '| OPS-12 | x | TODO | 无 | x | | |', ''].join(String.fromCharCode(10)));
+  g2(['commit', '-qam', 'docs: rows']);
+  r = kit(['task', 'new', '--no-worktree'], e);
+  assert.ok(r.stdout.includes('任务 ID：OPS-13'), r.stdout);
+});
+
+test('task new 自动编号的边界：起点记录、同名引用、文件名、重复计票、大整数', () => {
+  const NL = String.fromCharCode(10);
+  const mk = (name) => {
+    const d = path.join(tmp, name);
+    assert.equal(kit(['init', name]).status, 0);
+    const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
+    g(['add', '-A']); g(['commit', '-qm', 'init']); g(['branch', '-M', 'main']);
+    return { d, g, branch: () => g(['branch', '--show-current']).stdout.trim() };
+  };
+
+  // 1. --base 指向别的分支：那边已登记的编号不能重用（当前分支是缺这条记录的旧分支）
+  let { d, g, branch } = mk('edge1');
+  g(['branch', 'old']);
+  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| T001 | x | DONE | 无 | x | | |' + NL);
+  fs.writeFileSync(path.join(d, 'docs/ai/tasks/T001.md'), '# T001');
+  g(['add', '-A']); g(['commit', '-qm', 'docs(T001): record']);
+  g(['switch', '-q', 'old']);
+  let r = kit(['task', 'new', '--no-worktree', '--base', 'main'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T002'), '不能重用 main 上已登记的 T001：' + r.stdout);
+  assert.equal(branch(), 'task/T002');
+  g(['switch', '-q', 'old']);
+  r = kit(['task', 'new', '--base', 'main'], d); // worktree 模式
+  assert.ok(r.stdout.includes('任务 ID：T003'), r.stdout);
+
+  // 2. 同名分支和标签、只有标签、大小写不同的分支：不能漏计，也不能切进已有分支后还说“自动分配”
+  ({ d, g, branch } = mk('edge2'));
+  g(['branch', 'task/T001']); g(['tag', 'task/T001']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T002'), r.stdout);
+  assert.equal(branch(), 'task/T002');
+  g(['switch', '-q', 'main']);
+  g(['tag', 'task/T005']); // 只有标签
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T006'), r.stdout);
+  g(['switch', '-q', 'main']);
+  g(['branch', 'task/t010']); // Windows 上与 task/T010 是同一个引用
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const got = (r.stdout.match(/任务 ID：(\S+)/) || [])[1] || '';
+  assert.ok(got && !['t010', 't001', 't002', 't006'].includes(got.toLowerCase()), '不能撞已有分支（不分大小写）：' + r.stdout);
+  assert.ok(r.stdout.includes('自动分配'), r.stdout);
+
+  // 3. 文件名：Markdown 模式只认 <ID>.md 文件，不认 .txt 和目录；无标题的 backlog 文件也要认
+  ({ d, g, branch } = mk('edge3'));
+  fs.writeFileSync(path.join(d, 'docs/ai/tasks/T003.md'), '# T003');
+  fs.writeFileSync(path.join(d, 'docs/ai/tasks/T099.txt'), 'x');
+  fs.mkdirSync(path.join(d, 'docs/ai/tasks/T100'));
+  fs.writeFileSync(path.join(d, 'docs/ai/tasks/T100/README.md'), 'x');
+  g(['add', '-A']); g(['commit', '-qm', 'files']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：T004'), '.txt 和目录不能计入：' + r.stdout);
+  const e3 = mk('edge3b');
+  fs.mkdirSync(path.join(e3.d, 'backlog', 'tasks'), { recursive: true });
+  fs.writeFileSync(path.join(e3.d, 'backlog', 'tasks', 'task-1.md'), 'x');
+  fs.writeFileSync(path.join(e3.d, 'backlog', 'tasks', 'notes.txt'), 'x');
+  e3.g(['add', '-A']); e3.g(['commit', '-qm', 'backlog']);
+  fs.writeFileSync(path.join(e3.d, '.ai-kit.json'), JSON.stringify({ kitVersion: '0.2.2', tasks: 'backlog' }));
+  e3.g(['commit', '-qam', 'cfg']);
+  r = kit(['task', 'new', '--no-worktree'], e3.d);
+  assert.ok(r.stdout.includes('任务 ID：task-2'), '无标题的 task-1.md 要计入：' + r.stdout);
+
+  // 4. 同一个任务出现在多个来源只算一个：task-7 文件 + task/task-7 分支 + task/T004 分支 → 两个前缀各一票，T 优先
+  ({ d, g, branch } = mk('edge4'));
+  fs.mkdirSync(path.join(d, 'backlog', 'tasks'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'backlog', 'tasks', 'task-7 - Foo.md'), 'x');
+  g(['rm', '-q', 'docs/ai/tasks/T000-template.md']);
+  g(['add', '-A']); g(['commit', '-qm', 'backlog file']);
+  g(['branch', 'task/task-7']); g(['branch', 'task/T004']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：T005'), '重复计票会选错前缀：' + r.stdout);
+
+  // 5. 超过安全整数的编号：BigInt 递增，位宽保留
+  ({ d, g, branch } = mk('edge5'));
+  g(['branch', 'task/T9007199254740992']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T9007199254740993'), r.stdout);
+  assert.equal(branch(), 'task/T9007199254740993');
+});
+
+test('task new 自动编号的第二轮边界：默认起点、大表、大小写计票、引用路径冲突、非目录', () => {
+  const NL = String.fromCharCode(10);
+  const mk = (name) => {
+    const d = path.join(tmp, name);
+    assert.equal(kit(['init', name]).status, 0);
+    const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
+    g(['add', '-A']); g(['commit', '-qm', 'init']); g(['branch', '-M', 'main']);
+    return { d, g, branch: () => g(['branch', '--show-current']).stdout.trim() };
+  };
+
+  // 1. 默认起点：同名标签 main 指向旧提交，新任务分支仍要从当前 HEAD 切出
+  let { d, g, branch } = mk('r2a');
+  g(['tag', 'main']); // 标签 main 指向 init 提交
+  fs.writeFileSync(path.join(d, 'new.txt'), 'x');
+  g(['add', '-A']); g(['commit', '-qm', 'second']);
+  const head = g(['rev-parse', 'HEAD']).stdout.trim();
+  let r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(g(['rev-parse', 'HEAD']).stdout.trim(), head, '新分支必须从执行前的 HEAD 切出，不能被同名标签替换');
+  assert.ok(r.stdout.includes(head.slice(0, 12)), '提示里的基准要是真实起点：' + r.stdout);
+  g(['switch', '-q', 'main']);
+  r = kit(['task', 'new'], d); // worktree 模式
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(g(['rev-parse', 'task/T002']).stdout.trim(), head, 'worktree 模式的新分支也要从 HEAD 切出');
+
+  // 2. 超过 1MB 的基准任务表：不能因为输出缓冲不够就静默跳过
+  ({ d, g, branch } = mk('r2b'));
+  g(['branch', 'old']);
+  const filler = ('| note | ' + 'x'.repeat(40) + ' |' + NL).repeat(26000); // 约 1.2MB
+  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| T001 | x | DONE | 无 | x | | |' + NL + filler);
+  g(['commit', '-qam', 'big table']);
+  assert.ok(fs.statSync(path.join(d, 'docs/ai/TASKS.md')).size > 1024 * 1024);
+  g(['switch', '-q', 'old']);
+  r = kit(['task', 'new', '--no-worktree', '--base', 'main'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T002'), '大表里已登记的 T001 不能被跳过：' + r.stdout.slice(0, 300));
+
+  // 3. 大小写不同的同一编号只算一票：T004、OPS-7 和分支 task/ops-7 → 两个前缀各一票，T 优先
+  ({ d, g, branch } = mk('r2c'));
+  g(['rm', '-q', 'docs/ai/tasks/T000-template.md']);
+  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| T004 | x | DONE | 无 | x | | |' + NL + '| OPS-7 | x | DONE | 无 | x | | |' + NL);
+  g(['commit', '-qam', 'rows']);
+  g(['branch', 'task/ops-7']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.ok(r.stdout.includes('任务 ID：T005'), '大小写不同的同一任务不能算两票：' + r.stdout);
+
+  // 4. 引用路径冲突：已有 task/T001/spike 时不能再建 task/T001；已有 task 分支要给明确的中文错误
+  ({ d, g, branch } = mk('r2d'));
+  g(['branch', 'task/T001/spike']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T002'), '要跳过路径冲突的 T001：' + r.stdout);
+  g(['switch', '-q', 'main']);
+  g(['branch', 'Task/T050']); // Windows 上与 task/T050 同一路径；Linux 上只是另一个分支
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const got = (r.stdout.match(/任务 ID：(\S+)/) || [])[1] || '';
+  assert.ok(got && got.toLowerCase() !== 't050', '不能撞 Task/T050：' + r.stdout);
+  ({ d, g, branch } = mk('r2e'));
+  g(['branch', 'task']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.notEqual(r.status, 0);
+  assert.ok((r.stderr + r.stdout).includes('名为 task 的分支'), r.stderr + r.stdout);
+  assert.equal(branch(), 'main');
+
+  // 6. 显式 --base 的短名同时是标签和分支：分支优先（旧实现会用旧标签的提交，还会重用分支上登记的 T001）
+  ({ d, g, branch } = mk('r2g'));
+  g(['tag', 'main']); // 标签 main 指向 init 提交
+  g(['branch', 'old']);
+  const initSha = g(['rev-parse', 'HEAD']).stdout.trim();
+  fs.appendFileSync(path.join(d, 'docs/ai/TASKS.md'), '| T001 | x | DONE | 无 | x | | |' + NL);
+  fs.writeFileSync(path.join(d, 'docs/ai/tasks/T001.md'), '# T001');
+  g(['add', '-A']); g(['commit', '-qm', 'docs(T001): record']);
+  const mainTip = g(['rev-parse', 'refs/heads/main']).stdout.trim();
+  assert.notEqual(mainTip, initSha);
+  g(['switch', '-q', 'old']);
+  r = kit(['task', 'new', '--no-worktree', '--base', 'main'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T002'), '不能重用 main 分支上登记的 T001：' + r.stdout);
+  assert.equal(g(['rev-parse', 'task/T002']).stdout.trim(), mainTip, '新分支要从 main 分支（不是同名标签）切出');
+  g(['switch', '-q', 'old']);
+  r = kit(['task', 'new', '--base', 'main'], d); // worktree 模式
+  assert.ok(r.stdout.includes('任务 ID：T003'), r.stdout);
+  assert.equal(g(['rev-parse', 'task/T003']).stdout.trim(), mainTip);
+  // 用完整引用、提交号、表达式时照旧：完整引用等同分支；提交号和 HEAD~N 不被当成分支名
+  r = kit(['task', 'new', '--base', 'refs/heads/main'], d);
+  assert.equal(g(['rev-parse', 'task/T004']).stdout.trim(), mainTip);
+  r = kit(['task', 'new', '--base', initSha], d);
+  assert.equal(g(['rev-parse', 'task/T005']).stdout.trim(), initSha, '提交号照常使用');
+  r = kit(['task', 'new', '--base', 'refs/tags/main'], d);
+  assert.equal(g(['rev-parse', 'task/T006']).stdout.trim(), initSha, '明确写标签引用时就用标签');
+  for (const id of ['T003', 'T004', 'T005', 'T006']) kit(['task', 'remove', id], d);
+
+  // 7. 明确写的完整引用 / 完整提交号，不能被碰巧同名的本地分支覆盖
+  ({ d, g, branch } = mk('r2h'));
+  const oldSha = g(['rev-parse', 'HEAD']).stdout.trim();
+  g(['tag', 'main']); // 标签 main → 旧提交
+  fs.writeFileSync(path.join(d, 'n.txt'), 'x');
+  g(['add', '-A']); g(['commit', '-qm', 'second']);
+  const newSha = g(['rev-parse', 'HEAD']).stdout.trim();
+  g(['branch', 'refs/tags/main', newSha]); // 本地分支名恰好等于完整标签引用，指向新提交
+  g(['branch', oldSha, newSha]); // 本地分支名恰好等于旧提交的完整提交号，指向新提交
+  r = kit(['task', 'new', '--no-worktree', '--base', 'refs/tags/main'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(g(['rev-parse', 'refs/heads/task/T001']).stdout.trim(), oldSha, '完整标签引用要指向标签（旧提交），不能被同名分支覆盖');
+  g(['switch', '-q', 'main']);
+  r = kit(['task', 'new', '--base', 'refs/tags/main'], d); // worktree 模式
+  assert.equal(g(['rev-parse', 'refs/heads/task/T002']).stdout.trim(), oldSha, 'worktree 模式同样');
+  r = kit(['task', 'new', '--base', oldSha], d);
+  assert.equal(g(['rev-parse', 'refs/heads/task/T003']).stdout.trim(), oldSha, '完整提交号要当对象 ID，不能被同名分支覆盖');
+  r = kit(['task', 'new', '--no-worktree', '--base', oldSha], d);
+  assert.equal(g(['rev-parse', 'refs/heads/task/T004']).stdout.trim(), oldSha);
+  for (const id of ['T002', 'T003']) kit(['task', 'remove', id], d);
+
+  // 5. 扫描目标是普通文件而不是目录：不能抛 ENOTDIR 栈，照常编号
+  ({ d, g, branch } = mk('r2f'));
+  fs.mkdirSync(path.join(d, 'backlog'));
+  fs.writeFileSync(path.join(d, 'backlog', 'tasks'), 'i am a file');
+  g(['add', '-A']); g(['commit', '-qm', 'file named tasks']);
+  r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!(r.stderr + r.stdout).includes('ENOTDIR'), r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：T001'), r.stdout);
+});
+
+test('task new 不写 ID：Backlog.md 模式用 task-N', () => {
+  const d = path.join(tmp, 'auto3');
+  fs.mkdirSync(path.join(d, 'backlog', 'tasks'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'backlog', 'tasks', 'task-7 - Foo.md'), 'x');
+  assert.equal(kit(['init', 'auto3']).status, 0);
+  const g = (a) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], d);
+  g(['add', '-A']); g(['commit', '-qm', 'init']);
+  const r = kit(['task', 'new', '--no-worktree'], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('任务 ID：task-8'), r.stdout);
+  assert.ok(!r.stdout.includes('还没有任务记录'), 'Backlog 模式的任务记录由 backlog 管，不提示登记总表');
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });
