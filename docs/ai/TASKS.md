@@ -6,7 +6,7 @@
 | ID | 标题 | 状态 | 依赖 | 建议工具 | 执行者 | 审核者 |
 |---|---|---|---|---|---|---|
 | T001 | Windows 实测 ai-kit 全部命令 | DONE | — | 任意（在 Windows 上） | Claude Code | Codex |
-| T002 | Backlog.md 模式与 `backlog init` 联调 | CHANGES_REQUESTED | — | Claude Code / Codex | Claude Code | Codex |
+| T002 | Backlog.md 模式与 `backlog init` 联调 | REVIEW | — | Claude Code / Codex | Claude Code | Codex |
 | T003 | 在真实项目试用并修订剧本 | DONE | T001 | 多个工具轮流 | Claude Code | Codex |
 | T004 | `ai-kit task new --no-worktree` | DONE | — | Claude Code | Claude Code | Codex |
 | T005 | `ai-kit task new` 自动编号 | DONE | — | Claude Code | Claude Code | Codex |

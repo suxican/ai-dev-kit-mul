@@ -5,6 +5,8 @@
 - 与真实 Backlog.md（1.57.4）联调（T002），修了两处：
   - 自动编号只认 `task-N` 文件名，`backlog init --task-prefix ops` 的卡片（`ops-001 - 标题.md`，ID 为 OPS-001）被忽略，会错编成 `task-1`。现在认任意字母前缀，并在还没有卡片时按 `backlog/config.yml` 的 `task_prefix` 和 `zero_padded_ids` 起号
   - Backlog.md 默认 statuses 只有 To Do / In Progress / Done，`backlog task edit -s READY` 会被拒绝。`ai-kit doctor` 在 backlog 模式下检查 `backlog/config.yml` 的 statuses，缺协议状态就警告并给出改法；`init --tasks backlog` 的提示也写明了这一步
+- Backlog 模式的自动编号以 `backlog/config.yml` 的 `task_prefix` / `zero_padded_ids` 为准，从 Markdown 迁移保留的 T001 等历史不再带偏编号
+- `ai-kit doctor` 的状态检查认单行和多行 YAML 列表，并检查 `default_status` 是 TODO；读不出配置或找不到 `backlog/config.yml` 时明确警告；文档写明本版本只支持默认布局（`backlog/` + `backlog/config.yml`）
 - 规划剧本补充 Backlog.md 的两项前置设置（改 statuses；推荐 `backlog init --defaults --integration-mode none`，避免 AGENTS.md / CLAUDE.md 末尾追加重复的指令段）
 - 联调确认的行为（无需改代码）：`backlog init` 只建 `backlog/config.yml`，第一张卡才建 `tasks/`；`auto_commit` 默认 false，要自己提交；卡片在任务目录里改状态、提交到任务分支，主目录在合并前仍读到旧状态（与 T006 剧本一致）；`ai-kit update` 会保留 backlog 追加的指令段；`backlog task view task-7` 与 `TASK-7` 等价
 

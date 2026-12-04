@@ -33,7 +33,9 @@
 
 用 Backlog.md 的项目（`backlog/` 目录存在）：**不要先用 ai-kit 取号**，Backlog.md 有自己的编号器和前缀配置，两边可能不一致。顺序是：先用 backlog 工具创建任务卡，记下它的 ID（如 `task-7`、`OPS-7`），并提交这张卡；再运行 `ai-kit task new <这个ID>`（需要时加 `--no-worktree`）。新分支从当前提交切出，所以会带着这张卡，任务目录里能读到。（卡片 ID 大小写不影响：`backlog task view task-7` 和 `TASK-7` 等价。）
 
-Backlog.md 项目的两项前置设置（`ai-kit doctor` 会检查第 1 项）：
+本版本的 ai-kit 只支持 Backlog.md 的默认布局：`backlog/` 目录 + `backlog/config.yml`。`.backlog`、自定义目录、`--config-location root`（`backlog.config.yml`）都不识别：doctor 会报找不到 `backlog/`，自动编号退回 `task-1`，也不检查状态。`backlog init` 时不要改这些选项。
+
+Backlog.md 项目的两项前置设置（`ai-kit doctor` 会检查：statuses 单行或多行写法都认，并检查 `default_status`）：
 1. `backlog init` 之后，把 `backlog/config.yml` 的 `statuses` 改成 `["TODO", "READY", "IN_PROGRESS", "REVIEW", "CHANGES_REQUESTED", "BLOCKED", "DONE"]`，`default_status` 设为 `"TODO"`。Backlog.md 默认只有 To Do / In Progress / Done，`backlog task edit -s READY` 会被拒绝；这项只能改文件，`backlog config set` 不支持。
 2. 推荐 `backlog init --defaults --integration-mode none`。选 agents / claude 会在 AGENTS.md、CLAUDE.md 末尾各追加一大段 Backlog 指令（`ai-kit update` 会保留），而 CLAUDE.md 已经导入 AGENTS.md，Claude 会读到两遍。
 

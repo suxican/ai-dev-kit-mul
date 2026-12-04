@@ -3,18 +3,18 @@
 > 每次会话结束时**覆盖写**本文件，只保留最新状态。历史看 git log 和任务记录。
 
 - **更新时间**：2026-12-04
-- **更新者**（工具/模型）：Codex / GPT-6
+- **更新者**（工具/模型）：Claude Code / Sonnet 5.5
 - **当前分支**：task/T002
 
 ## 当前任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T002 | Backlog.md 联调（v0.2.5） | CHANGES_REQUESTED | Claude Code | task/T002 |
+| T002 | Backlog.md 联调（v0.2.5） | REVIEW | Claude Code | task/T002 |
 
 ## 下一步
 
-1. 让 Claude Code 在 `task/T002` 读取 `docs/ai/tasks/T002.md` 的审核记录，返修迁移或修改补零后的自动编号，以及 doctor 对多行 statuses 和 default_status 的漏检，补回归后交 Codex 复审。审核基准为 `57c33ea`，本轮审到 `430d845`。
+1. 让 Codex 复审 T002（目录 D:\\codespace\\ai-dev-kit-mul，分支 task/T002，基准 57c33ea）。返修处理见 `docs/ai/tasks/T002.md` 的「返修记录」。若仍有 P0/P1，建议收窄范围、把已知限制写进文档，不再继续加固。通过后由用户决定合并和推送。
 2. shoot_analysis_can：T003（Antigravity 修订后在第二轮复审）、T005（Antigravity 执行中）由那边的会话处理。
 3. T001 已合并到 `main`。T002 复审通过且用户决定合并后，按 `docs/roadmap.md` 判断是否做 v0.3。
 

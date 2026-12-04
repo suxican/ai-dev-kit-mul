@@ -316,8 +316,12 @@ function nextTaskId(root, startSha) {
     g.width = Math.max(g.width, digits.length);
     groups.set(key, g);
   }
-  const best = [...groups.values()].sort((a, b) => b.n - a.n || (a.prefix === 'T' ? -1 : b.prefix === 'T' ? 1 : a.prefix.localeCompare(b.prefix)))[0]
-    || (backlog ? (({ prefix, width }) => ({ prefix: prefix + '-', max: 0n, width }))(backlogSettings(root)) : { prefix: 'T', max: 0n, width: 3 });
+  // Backlog 模式：前缀和补零位数以 backlog/config.yml 为准（历史里的 T001、旧补零位数不能带偏编号，
+  // 否则和 Backlog 自己的下一张卡对不上）；数字取该前缀已有的最大值 +1。Markdown 模式按记录个数投票。
+  const best = backlog
+    ? (({ prefix, width }) => ({ prefix: prefix + '-', width, max: groups.get(prefix + '-')?.max ?? 0n }))(backlogSettings(root))
+    : [...groups.values()].sort((a, b) => b.n - a.n || (a.prefix === 'T' ? -1 : b.prefix === 'T' ? 1 : a.prefix.localeCompare(b.prefix)))[0]
+      || { prefix: 'T', max: 0n, width: 3 };
   // 占用检查用本地所有分支（小写）：同名，或引用路径冲突（task/T001 与 task/T001/spike 不能同时存在）
   const heads = mustGit(['for-each-ref', '--format=%(refname)', 'refs/heads/'], root, '本地分支').split('\n')
     .filter(Boolean).map((r) => r.slice('refs/heads/'.length).toLowerCase());
@@ -536,14 +540,37 @@ function cmdDoctor(pos) {
   if (cfg?.tasks === 'backlog') {
     // 协作协议的状态是 TODO/READY/IN_PROGRESS/REVIEW/CHANGES_REQUESTED/BLOCKED/DONE，Backlog.md 默认只有 To Do/In Progress/Done，
     // 不改 backlog/config.yml 的 statuses，AI 就没法把任务设成 READY / REVIEW（backlog task edit -s READY 会被拒绝）
-    try {
-      const cfgText = fs.readFileSync(path.join(dir, 'backlog', 'config.yml'), 'utf8');
-      const m = cfgText.match(/^statuses:\s*\[(.*)\]/m);
-      const have = m ? m[1].split(',').map((s) => s.trim().replace(/^["']|["']$/g, '').toUpperCase()) : null;
+    // 本版本只认默认布局：backlog/config.yml。.backlog、自定义目录、--config-location root（backlog.config.yml）都不识别。
+    if (fs.existsSync(path.join(dir, 'backlog'))) {
       const need = ['TODO', 'READY', 'IN_PROGRESS', 'REVIEW', 'CHANGES_REQUESTED', 'BLOCKED', 'DONE'];
-      if (have && need.some((s) => !have.includes(s)))
-        warn('backlog/config.yml 的 statuses 缺少协议状态：' + need.filter((s) => !have.includes(s)).join('、') + '。请改成 statuses: ["TODO", "READY", "IN_PROGRESS", "REVIEW", "CHANGES_REQUESTED", "BLOCKED", "DONE"]，并把 default_status 设为 "TODO"');
-    } catch { /* 没有 config.yml：上面已经报过缺 backlog/ */ }
+      const fix = '请改成 statuses: ["TODO", "READY", "IN_PROGRESS", "REVIEW", "CHANGES_REQUESTED", "BLOCKED", "DONE"]，并把 default_status 设为 "TODO"';
+      let cfgText = null;
+      try { cfgText = fs.readFileSync(path.join(dir, 'backlog', 'config.yml'), 'utf8'); } catch { /* 下面统一提示 */ }
+      const unq = (s) => s.trim().replace(/^["']|["']$/g, '').toUpperCase();
+      let have = null;
+      if (cfgText !== null) {
+        const lines = cfgText.split(/\r?\n/);
+        const i = lines.findIndex((l) => /^statuses:/.test(l));
+        if (i >= 0) {
+          const rest = lines[i].replace(/^statuses:\s*/, '').replace(/\s+#.*$/, '');
+          if (rest.startsWith('[') && rest.endsWith(']')) have = rest.slice(1, -1).split(',').map(unq).filter(Boolean); // 单行：[a, b]
+          else if (rest === '') { // 多行：每行 - 状态
+            have = [];
+            for (const l of lines.slice(i + 1)) { const m = l.match(/^\s*-\s+(.+?)\s*(?:#.*)?$/); if (m) have.push(unq(m[1])); else if (l.trim() && !/^\s*#/.test(l)) break; }
+          }
+        }
+      }
+      if (cfgText === null) warn('找不到 backlog/config.yml，无法检查状态配置。ai-kit 目前只认默认布局（backlog/ 目录 + folder 配置），.backlog、自定义目录和 --config-location root 都不识别');
+      else if (!have || !have.length) warn('读不出 backlog/config.yml 的 statuses，无法检查状态配置。' + fix);
+      else {
+        const miss = need.filter((s) => !have.includes(s));
+        if (miss.length) warn('backlog/config.yml 的 statuses 缺少协议状态：' + miss.join('、') + '。' + fix);
+      }
+      if (cfgText !== null) {
+        const d = cfgText.match(/^default_status:\s*["']?([^"'\r\n#]*?)["']?\s*(?:#.*)?$/m);
+        if (!d || d[1].trim().toUpperCase() !== 'TODO') warn(`backlog/config.yml 的 default_status 是 ${d ? `"${d[1].trim()}"` : '未设置'}，新建的任务卡不会是 TODO。请设为 "TODO"`);
+      }
+    }
   }
 
   log('\nGit');
