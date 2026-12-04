@@ -578,5 +578,9 @@ switch (cmd) {
   case 'task': cmdTask(pos, opt); break;
   case 'doctor': cmdDoctor(pos); break;
   case '-v': case '--version': log(KIT_VERSION); break;
-  default: help();
+  case undefined: case 'help': case '-h': case '--help': help(); break;
+  default:
+    console.error(c.err(`✖ 未知命令：${cmd}`));
+    help();
+    process.exit(2);
 }
