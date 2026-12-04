@@ -21,12 +21,17 @@
 
 ## 用户只用一句话要求「创建一个任务」时
 
-用户不会写 ID，也不要问用户要 ID，由工具自动分配：
+用户不会写 ID，也不要问用户要 ID。Markdown 任务模式（默认）由工具自动分配：
 
-1. 在项目根目录运行 `ai-kit task new`（只有一个工作区、不想复制目录时用 `ai-kit task new --no-worktree`）。输出里的「任务 ID：T006（自动分配）」就是编号；不要自己数编号。`--no-worktree` 会把当前目录切到新分支，工作区有未提交修改时它会拒绝，先提交或暂存。
-2. 在 `docs/ai/TASKS.md` 登记这个 ID（状态 TODO），新建 `docs/ai/tasks/<ID>.md`（模板 `T000-template.md`），写目标、允许修改的范围、可验证的验收标准。用 Backlog.md 的项目，任务记录改用 backlog 工具建。
-3. **明确告诉用户**：任务 ID、分支、目录（`--no-worktree` 时就是当前目录）。
-4. 等用户确认后设为 READY；再把任务交给要执行的工具（提示词见 `docs/workflow.md`）。
+1. 在项目根目录运行 `ai-kit task new`，输出里的「任务 ID：T006（自动分配）」就是编号，不要自己数。
+   - **默认（worktree）**：命令会建分支和目录 `../<项目名>-<ID>`，原目录仍停在原分支。**进入输出里的任务目录**，用 `git branch --show-current` 核对分支是 `task/<ID>`，后面的登记和提交都在这个目录里做；在原目录登记，任务 worktree 里读不到记录，执行者会在读任务记录时卡住。
+   - **`--no-worktree`**（不想复制目录时用 `ai-kit task new --no-worktree`）：当前目录直接切到新分支。已跟踪文件相对 HEAD 有未提交改动时（`git add` 过的也算）它会拒绝切换，也不会建分支：先提交，或 `git stash push`（任务做完用 `git stash pop` 取回），或者改用默认的 worktree 模式。未跟踪的新文件不受影响。
+2. 在任务目录里，于 `docs/ai/TASKS.md` 登记这个 ID（状态 TODO），新建 `docs/ai/tasks/<ID>.md`（模板 `T000-template.md`），写目标、允许修改的范围、可验证的验收标准，并按 `handoff.md` 提交到 `task/<ID>` 分支。
+3. **明确告诉用户**：任务 ID、分支、目录。
+4. 等用户确认后设为 READY，再交给执行的工具。给执行者的提示词：
+   「读 AGENTS.md，按执行剧本做任务 <ID>（目录 <任务目录>，分支 task/<ID>）」。
+
+用 Backlog.md 的项目（`backlog/` 目录存在）：**不要先用 ai-kit 取号**，Backlog.md 有自己的编号器和前缀配置，两边可能不一致。顺序是：先用 backlog 工具创建任务卡，记下它的 ID（如 `task-7`、`OPS-7`），并提交这张卡；再运行 `ai-kit task new <这个ID>`（需要时加 `--no-worktree`）。新分支从当前提交切出，所以会带着这张卡，任务目录里能读到。
 
 ## 好的验收标准示例
 
