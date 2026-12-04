@@ -9,4 +9,4 @@
 | T002 | Backlog.md 模式与 `backlog init` 联调 | TODO | — | Claude Code / Codex | | |
 | T003 | 在真实项目试用并修订剧本 | DONE | T001 | 多个工具轮流 | Claude Code | Codex |
 | T004 | `ai-kit task new --no-worktree` | DONE | — | Claude Code | Claude Code | Codex |
-| T005 | `ai-kit task new` 自动编号 | REVIEW | — | Claude Code | Claude Code | Codex |
+| T005 | `ai-kit task new` 自动编号 | DONE | — | Claude Code | Claude Code | Codex |
