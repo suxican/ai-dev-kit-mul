@@ -21,7 +21,7 @@
 ## 风险与未解决问题
 
 - T001 本轮 `npm test` 15 项通过，PowerShell 5.1 和 7.6.9 正常冒烟均为 25/25。两种 PowerShell 下，目录冲突均返回 1 并保留已有文件，`TEMP` 位于外层仓库时均在 Git 写入前退出。macOS、Linux 未验证。
-- Backlog.md 模式未与真实的 `backlog init` 联调。
+- T002 已用真实 Backlog.md 1.57.4 联调（`D:\nodejs` 全局安装），只覆盖默认的 `backlog/` 目录；自定义 `--backlog-dir`、`.backlog`、`config-location root`、子任务编号、有远程时的 `check_active_branches` 行为没测，ai-kit 目前只认 `backlog/`。
 
 ## 需要用户决定
 
