@@ -19,6 +19,15 @@
 5. **等待确认**：把任务设为 TODO，请用户确认；用户确认后再设为 READY。
 6. **交接**：按 `handoff.md` 更新 HANDOFF 并提交（提交信息用 `docs(plan): ...`）。
 
+## 用户只用一句话要求「创建一个任务」时
+
+用户不会写 ID，也不要问用户要 ID，由工具自动分配：
+
+1. 在项目根目录运行 `ai-kit task new`（只有一个工作区、不想复制目录时用 `ai-kit task new --no-worktree`）。输出里的「任务 ID：T006（自动分配）」就是编号；不要自己数编号。`--no-worktree` 会把当前目录切到新分支，工作区有未提交修改时它会拒绝，先提交或暂存。
+2. 在 `docs/ai/TASKS.md` 登记这个 ID（状态 TODO），新建 `docs/ai/tasks/<ID>.md`（模板 `T000-template.md`），写目标、允许修改的范围、可验证的验收标准。用 Backlog.md 的项目，任务记录改用 backlog 工具建。
+3. **明确告诉用户**：任务 ID、分支、目录（`--no-worktree` 时就是当前目录）。
+4. 等用户确认后设为 READY；再把任务交给要执行的工具（提示词见 `docs/workflow.md`）。
+
 ## 好的验收标准示例
 
 - ✅ `GET /api/users?page=2&size=20` 返回第 21–40 条，`total` 字段正确；`npm test -- users` 全部通过

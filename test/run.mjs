@@ -49,6 +49,7 @@ test('update 只替换 kit 区块和剧本，保留项目内容', () => {
   assert.ok(!after.includes('旧版本文字'));
   assert.ok(after.includes('我的项目说明'), '项目内容应保留');
   assert.ok(read(d, 'docs/ai/playbooks/plan.md').startsWith('# 剧本：规划'), '剧本应被覆盖');
+  assert.ok(read(d, 'docs/ai/playbooks/plan.md').includes('ai-kit task new'), '规划剧本要写明一句话创建任务时用 task new 自动编号');
   assert.equal(read(d, 'docs/ai/HANDOFF.md'), '我的交接内容', 'HANDOFF 属于项目，不应覆盖');
 });
 
