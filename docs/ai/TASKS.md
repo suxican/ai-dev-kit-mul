@@ -11,4 +11,4 @@
 | T004 | `ai-kit task new --no-worktree` | DONE | — | Claude Code | Claude Code | Codex |
 | T005 | `ai-kit task new` 自动编号 | DONE | — | Claude Code | Claude Code | Codex |
 | T006 | 规划剧本和 workflow 补充「一句话创建任务」（v0.2.3） | DONE | — | Claude Code | Claude Code | Codex |
-| T007 | doctor 的两个 Backlog 小问题（v0.2.6，来自 T002 复审的 P2） | REVIEW | — | Claude Code | Claude Code | Codex |
+| T007 | doctor 的两个 Backlog 小问题（v0.2.6，来自 T002 复审的 P2） | DONE | — | Claude Code | Claude Code | Codex |
