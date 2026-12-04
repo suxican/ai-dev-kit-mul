@@ -3,18 +3,18 @@
 > 每次会话结束时**覆盖写**本文件，只保留最新状态。历史看 git log 和任务记录。
 
 - **更新时间**：2026-12-03
-- **更新者**（工具）：Codex
-- **当前分支**：task/T005
+- **更新者**（工具/模型）：Claude Code / Sonnet 5.5
+- **当前分支**：main
 
 ## 当前任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T005 | task new 自动编号（v0.2.2） | DONE | Claude Code | task/T005 |
+| T005 | task new 自动编号（v0.2.2） | DONE，已合并到 main（50c999b） | Claude Code | task/T005（待删除） |
 
 ## 下一步
 
-1. T005 第六轮复审通过。实现和审核记录都在 `task/T005`，基准为 `40b18b10d24f`。由用户决定是否合并到 `main`，详见 `docs/ai/tasks/T005.md` 的「第六轮复审」。
+1. T005 已合并到 `main`（本地，未推送）。`task/T005` 分支等用户授权后删除。下一步可在 shoot_analysis_can 升级到 v0.2.2 并试 `ai-kit task new`（不写 ID）。
 2. shoot_analysis_can 的 T003 正由 Codex 在 worktree 里执行；之后用 Claude Code 审核。
 3. v0.2 剩余：T001 Windows 实测、T002 Backlog.md 联调；规划者确认 T003 对 T001 的依赖记录。
 
@@ -26,5 +26,5 @@
 
 ## 需要用户决定
 
-- 是否合并 `task/T005` 到 `main`。
+- 是否删除 `task/T005` 分支、是否推送 `main`。
 - docs/roadmap.md 末尾的三个待决定问题。
