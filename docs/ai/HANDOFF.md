@@ -10,11 +10,11 @@
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T006 | 规划剧本和 workflow 补充「一句话创建任务」（v0.2.3） | DONE，已合并到 main（9d1e9d5） | Claude Code | task/T006（待删除） |
+| T006 | 规划剧本和 workflow 补充「一句话创建任务」（v0.2.3） | DONE，已合并到 main（9d1e9d5） | Claude Code | task/T006（已删除） |
 
 ## 下一步
 
-1. T006（v0.2.3）已合并到本地 `main`，尚未推送；`task/T006` 分支待用户授权后删除。之后可在 shoot_analysis_can 升级到 v0.2.3。
+1. T006（v0.2.3）已合并到本地 `main`，尚未推送；`task/T006` 分支已删除。之后可在 shoot_analysis_can 升级到 v0.2.3。
 2. shoot_analysis_can 已升级到 v0.2.2 并走完 T004；它的 T003（Codex 执行）仍是 READY，worktree `shoot_analysis_can-T003` 还在；T002 仍是 REVIEW。
 3. v0.2 剩余：T001 Windows 实测、T002 Backlog.md 联调。
 
