@@ -14,7 +14,7 @@
 
 ## 下一步
 
-1. 让 Codex 审核 T007（目录 D:\\codespace\\ai-dev-kit-mul，分支 task/T007，基准 be17114）。内容很小：doctor 对 `statuses:` 行尾注释的解析和三种 Backlog 配置缺失的提示，见 `docs/ai/tasks/T007.md`。通过后由用户决定合并和推送。
+1. 让 Codex 审核 T007（目录 D:\codespace\ai-dev-kit-mul，分支 task/T007，基准 be17114）。内容很小：doctor 对 `statuses:` 行尾注释的解析和三种 Backlog 配置缺失的提示，见 `docs/ai/tasks/T007.md`。通过后由用户决定合并和推送。
 2. shoot_analysis_can：T003（Antigravity 修订后在第二轮复审）、T005（Antigravity 执行中）由那边的会话处理。
 3. v0.2.6 的两个 P2 已在 T007 处理。其余按 `docs/roadmap.md` 的触发条件决定是否做 v0.3。
 
