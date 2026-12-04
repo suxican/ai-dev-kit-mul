@@ -10,11 +10,11 @@
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T005 | task new 自动编号（v0.2.2） | DONE，已合并到 main（50c999b） | Claude Code | task/T005（待删除） |
+| T005 | task new 自动编号（v0.2.2） | DONE，已合并到 main（50c999b） | Claude Code | task/T005（已删除） |
 
 ## 下一步
 
-1. T005 已合并到 `main`（本地，未推送）。`task/T005` 分支等用户授权后删除。下一步可在 shoot_analysis_can 升级到 v0.2.2 并试 `ai-kit task new`（不写 ID）。
+1. T005 已合并到 `main`（本地，未推送）。`task/T005` 分支已删除。下一步可在 shoot_analysis_can 升级到 v0.2.2 并试 `ai-kit task new`（不写 ID）。
 2. shoot_analysis_can 的 T003 正由 Codex 在 worktree 里执行；之后用 Claude Code 审核。
 3. v0.2 剩余：T001 Windows 实测、T002 Backlog.md 联调；规划者确认 T003 对 T001 的依赖记录。
 
@@ -26,5 +26,5 @@
 
 ## 需要用户决定
 
-- 是否删除 `task/T005` 分支、是否推送 `main`。
+- 是否推送 `main`。
 - docs/roadmap.md 末尾的三个待决定问题。
