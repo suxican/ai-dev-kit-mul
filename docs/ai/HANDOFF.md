@@ -2,29 +2,29 @@
 
 > 每次会话结束时**覆盖写**本文件，只保留最新状态。历史看 git log 和任务记录。
 
-- **更新时间**：2026-12-03
-- **更新者**（工具/模型）：Claude Code / Sonnet 5.5
-- **当前分支**：main
+- **更新时间**：2026-12-04
+- **更新者**（工具/模型）：Codex / GPT-6
+- **当前分支**：task/T006
 
 ## 当前任务
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T005 | task new 自动编号（v0.2.2） | DONE，已合并到 main（50c999b） | Claude Code | task/T005（已删除） |
+| T006 | 规划剧本和 workflow 补充「一句话创建任务」（v0.2.3） | DONE（待决定是否合并） | Claude Code | task/T006 |
 
 ## 下一步
 
-1. T005 已合并到 `main`（本地，未推送）。`task/T005` 分支已删除。下一步可在 shoot_analysis_can 升级到 v0.2.2 并试 `ai-kit task new`（不写 ID）。
-2. shoot_analysis_can 的 T003 正由 Codex 在 worktree 里执行；之后用 Claude Code 审核。
-3. v0.2 剩余：T001 Windows 实测、T002 Backlog.md 联调；规划者确认 T003 对 T001 的依赖记录。
+1. T006 复审通过。实现包含第二轮返修 `1e33636`，实现和复审记录都在 `task/T006`。由用户决定是否合并到 `main`，合并基准为 `6fbcd62`。详情见 `docs/ai/tasks/T006.md` 的「第二轮返修复审」。
+2. shoot_analysis_can 已升级到 v0.2.2 并走完 T004；它的 T003（Codex 执行）仍是 READY，worktree `shoot_analysis_can-T003` 还在；T002 仍是 REVIEW。
+3. v0.2 剩余：T001 Windows 实测、T002 Backlog.md 联调。
 
 ## 风险与未解决问题
 
-- Windows 沙箱外 14 项测试和 `shoot_analysis_can` 隔离验证通过。两种 worktree 失败场景均经独立复测。macOS、Linux 未验证。
+- T006 复审在 Windows 上实跑 `npm test`，14 项通过。模拟 Backlog.md 卡片在任务所在目录提交为 READY 后，默认 worktree 和 `--no-worktree` 均可读到该状态。macOS、Linux 未验证。
 - 实际安装后的 `npm link` 使用仍属 T001。T003 总表与详情的依赖记录不一致，需规划者确认 T001 是否阻塞 T003。
 - Backlog.md 模式未与真实的 `backlog init` 联调。
 
 ## 需要用户决定
 
-- 是否推送 `main`。
+- T006 是否合并到 `main`，以及合并后是否推送。
 - docs/roadmap.md 末尾的三个待决定问题。

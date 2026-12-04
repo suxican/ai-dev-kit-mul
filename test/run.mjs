@@ -49,6 +49,16 @@ test('update 只替换 kit 区块和剧本，保留项目内容', () => {
   assert.ok(!after.includes('旧版本文字'));
   assert.ok(after.includes('我的项目说明'), '项目内容应保留');
   assert.ok(read(d, 'docs/ai/playbooks/plan.md').startsWith('# 剧本：规划'), '剧本应被覆盖');
+  { // 规划剧本要有“一句话创建任务”这一节，且命令和关键步骤都在这一节里（不能只是别处提到命令）
+    const plan = read(d, 'docs/ai/playbooks/plan.md');
+    const s = plan.indexOf('## 用户只用一句话要求');
+    assert.ok(s >= 0, '缺少“一句话创建任务”小节');
+    const rest = plan.slice(s + 3);
+    const next = rest.search(/\r?\n## /);
+    const sec = next >= 0 ? rest.slice(0, next) : rest;
+    for (const k of ['ai-kit task new', '进入输出里的任务目录', 'git stash', 'Backlog.md', 'ai-kit task new <这个ID>', '明确告诉用户'])
+      assert.ok(sec.includes(k), `该小节应包含：${k}`);
+  }
   assert.equal(read(d, 'docs/ai/HANDOFF.md'), '我的交接内容', 'HANDOFF 属于项目，不应覆盖');
 });
 
