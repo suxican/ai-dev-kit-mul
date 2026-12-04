@@ -16,7 +16,7 @@
 
 1. T002（v0.2.5）已合并到本地 `main`，尚未推送；`task/T002` 分支待用户授权后删除。v0.2 的计划任务（T001–T006）至此全部完成。
 2. shoot_analysis_can：T003（Antigravity 修订后在第二轮复审）、T005（Antigravity 执行中）由那边的会话处理。
-3. T001 已合并到 `main`。T002 合并后，按 `docs/roadmap.md` 判断是否做 v0.3。
+3. v0.2.6 的小待办（Codex 复审留的两个 P2，不阻塞）：(a) doctor 解析 `statuses:` 后带行尾注释的多行列表（`statuses: # 注释`），现在会误报“读不出”；(b) 文档和提示区分“`backlog/config.yml` 缺失”和“`backlog/` 目录缺失”（`--config-location root` 仍会建空的 `backlog/`）。其余按 `docs/roadmap.md` 的触发条件决定是否做 v0.3。
 
 ## 风险与未解决问题
 
