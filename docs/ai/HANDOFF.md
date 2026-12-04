@@ -10,11 +10,11 @@
 
 | ID | 标题 | 状态 | 执行者 | 分支/worktree |
 |---|---|---|---|---|
-| T008 | 移除 Backlog.md 任务模式，只保留 markdown（v0.2.7） | DONE，已合并到 main（本地，未推送） | Claude Code | task/T008（未删） |
+| T008 | 移除 Backlog.md 任务模式，只保留 markdown（v0.2.7） | DONE，已合并并推送 | Claude Code | task/T008（已删除） |
 
 ## 下一步
 
-1. T008 已合并到本地 `main`，用户直接批准，没有经过 Codex 审核。`main` 未推送，`task/T008` 分支未删。
+1. T008 已合并到 `main` 并推送，`task/T008` 已删除。用户直接批准，没有经过 Codex 审核。
 2. 其余工作按 `docs/roadmap.md` 的触发条件决定是否做 v0.3。shoot_analysis_can 的任务由该项目的会话处理。
 
 ## 风险与未解决问题
@@ -24,4 +24,4 @@
 
 ## 需要用户决定
 
-- 是否推送 `main`、删除 `task/T008`。
+- 暂无。
